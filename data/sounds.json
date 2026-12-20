@@ -1,0 +1,29 @@
+{
+  "_comment": [
+    "Which of the original game's sounds play when. Numbers are 0-based indices:",
+    "effects into DIGI.DAT (5 effects), adlib into MUSIC.DAT (15 songs).",
+    "A music entry is {\"adlib\": N}, {\"mod\": true} for the MUSIC module, or null for silence;",
+    "a list for battle music takes the next one each round. SOUND TEST on the title screen plays them all.",
+    "An effect or music entry left out plays nothing (sudden death keeps the battle music).",
+    "Identified by ear against the original: effects 0, 1, 4; songs 3, 4, 7, 11. Others are guesses.",
+    "Co-op: monster_death and exit are guesses (effects 2 and 3 never play in battle mode);",
+    "game_over falls back to draw when left out."
+  ],
+  "effects": {
+    "explosion": 4,
+    "pickup": 1,
+    "curse": 1,
+    "death": 0,
+    "monster_death": 2,
+    "exit": 3
+  },
+  "music": {
+    "title": {"adlib": 7},
+    "battle": [{"adlib": 11}, {"adlib": 13}, {"adlib": 12}],
+    "round_start": {"adlib": 3},
+    "round_win": {"adlib": 1},
+    "draw": {"adlib": 2},
+    "scoreboard": null,
+    "champion": {"adlib": 4}
+  }
+}

@@ -1,0 +1,502 @@
+// Title screen, client lobby and the network side of a match.
+#include <algorithm>
+#include <cstdio>
+
+#include "app/app.hpp"
+#include "net/version.hpp"
+
+namespace md {
+
+namespace {
+int wrap(int v, int n) { return ((v % n) + n) % n; }
+constexpr std::size_t kMaxAddress = 40;
+}  // namespace
+
+// ---------------------------------------------------------------- sessions
+
+bool App::host_game() {
+    std::string err;
+    net = net::Session::host(port, menu.players, err);
+    if (!net) {
+        status = err;
+        return false;
+    }
+    net->input_delay = input_delay;
+    net->set_lobby_blob(menu.lobby_blob());
+    status.clear();
+    mode = Mode::Menu;
+    menu.row = MenuModel::Start;
+    menu_prev = 0xff;
+    return true;
+}
+
+bool App::join_game(const std::string& addr) {
+    std::string host = addr;
+    std::uint16_t p = net::kDefaultPort;
+    if (auto colon = addr.rfind(':'); colon != std::string::npos) {
+        host = addr.substr(0, colon);
+        try {
+            p = static_cast<std::uint16_t>(std::stoi(addr.substr(colon + 1)));
+        } catch (...) {
+            status = "BAD PORT IN ADDRESS";
+            return false;
+        }
+    }
+    if (host.empty()) {
+        status = "TYPE THE HOST ADDRESS FIRST";
+        return false;
+    }
+    std::string err;
+    status.clear();
+    net = net::Session::join(host, p, menu.players, err);
+    if (!net) {
+        status = err;
+        return false;
+    }
+    net->input_delay = input_delay;
+    menu.address = addr;
+    menu.save(menu_file);
+    mode = Mode::Lobby;
+    menu_prev = 0xff;
+    return true;
+}
+
+void App::back_to_title(std::string why) {
+    net.reset();
+    status = std::move(why);
+    mode = Mode::Title;
+    menu_prev = 0xff;
+}
+
+void App::net_events() {
+    for (auto& e : net->take_events()) {
+        using K = net::Event::Kind;
+        switch (e.kind) {
+            case K::Connected:
+            case K::LobbyChanged:
+                if (!net->is_host()) host_menu.apply_lobby_blob(net->lobby_blob());
+                break;
+            case K::Rejected: status = e.text; break;
+            case K::Disconnected: back_to_title(status.empty() ? e.text : status); return;
+            case K::MatchStarted:
+                paused = false;
+                settings = net->match()->settings();
+                match = net->match()->state();
+                desync_tick.reset();
+                stall_ticks = 0;
+                mode = Mode::Match;
+                break;
+            case K::MatchAborted:
+                if (mode == Mode::Match) end_match();
+                notice = "THE HOST CANCELLED THE MATCH";
+                notice_ticks = 3 * kTicksPerSecond;
+                break;
+            case K::PeerLeft: {
+                if (mode != Mode::Match) break;
+                notice.clear();
+                const auto& owner = net->match_slots();
+                for (int s = 0; s < kMaxPlayers; ++s)
+                    if (owner[static_cast<std::size_t>(s)] == e.peer) notice += "P" + std::to_string(s + 1) + " ";
+                notice += notice.empty() ? "A SPECTATOR LEFT" : "LEFT THE GAME";
+                notice_ticks = 4 * kTicksPerSecond;
+                break;
+            }
+            case K::Desync:
+                desync_tick = e.tick;
+                std::fprintf(stderr, "eightfuses: desync at tick %u\n", e.tick);
+                break;
+        }
+    }
+}
+
+void App::net_match_tick() {
+    const Inputs local = demo ? bots.next() : local_inputs();
+    const int adjust = net->tick_adjust();
+    if (adjust >= 0) {
+        bool advanced = net->tick(local);
+        if (adjust > 0) advanced = net->tick(local) || advanced;
+        stall_ticks = advanced ? 0 : stall_ticks + 1;
+    }
+    const Rollback* rb = net->match();
+    if (!rb) {
+        end_match();
+        return;
+    }
+    match = rb->state();
+    settings = rb->settings();
+    // Leave only once the end is confirmed: a predicted ending could still be undone.
+    if (match.phase == MatchPhase::Finished && rb->confirmed_frame() >= rb->frame()) {
+        end_match();
+        if (demo && net->is_host()) start_match(settings.seed + 1);
+    }
+}
+
+// ---------------------------------------------------------------- title
+
+void App::title_tick() {
+    if (updater && updater->state() == Updater::State::Ready) {  // the new version is in place
+        menu.save(menu_file);
+        if (updater->restart()) {
+            quit = true;
+        } else {
+            status = "UPDATED: PLEASE START THE GAME AGAIN";
+            updater.reset();
+        }
+        return;
+    }
+    const Input act = nav(input->poll_menu(false));  // letter keys type the address
+    if (title.keypad) {
+        keypad_tick(act);
+        return;
+    }
+    if (act & btn::Back) {
+        back();
+        return;
+    }
+    if (act & in::Up) title.row = wrap(title.row - 1, TitleModel::RowCount);
+    if (act & in::Down) title.row = wrap(title.row + 1, TitleModel::RowCount);
+    if (title.row == TitleModel::Update && !update_offered())  // hidden: skip it
+        title.row = (act & in::Up) ? TitleModel::Quit : TitleModel::Local;
+
+    const bool typing = title.row == TitleModel::Address;
+    if (typing != SDL_TextInputActive(window)) {
+        if (typing) {
+            SDL_StartTextInput(window);
+        } else {
+            SDL_StopTextInput(window);
+        }
+    }
+    if (act & (in::Left | in::Right)) {
+        const int d = (act & in::Left) ? -1 : 1;
+        if (title.row == TitleModel::Music) menu.music_volume = std::clamp(menu.music_volume + d, 0, 10);
+        if (title.row == TitleModel::Effects) {
+            menu.effects_volume = std::clamp(menu.effects_volume + d, 0, 10);
+            if (sound) sound->effect("pickup");
+        }
+        if (sound) sound->set_volumes(menu.music_volume, menu.effects_volume);
+    }
+    if (!(act & in::Bomb)) return;
+    if (title.row == TitleModel::Address) {  // a gamepad types it on the keypad
+        title.keypad = true;
+        title.key = 0;
+        return;
+    }
+    SDL_StopTextInput(window);
+    switch (title.row) {
+        case TitleModel::Update:
+            if (updater && updater->state() != Updater::State::Working) updater->install();
+            break;
+        case TitleModel::Local: open_join(After::Local); break;
+        case TitleModel::Host: open_join(After::Host); break;
+        case TitleModel::Find: open_join(After::Find); break;
+        case TitleModel::Join: open_join(After::JoinAddress); break;
+        case TitleModel::SoundTest:
+            mode = Mode::SoundTest;
+            menu_prev = 0xff;
+            break;
+        case TitleModel::Quit:
+            menu.save(menu_file);
+            quit = true;
+            break;
+        default: break;
+    }
+}
+
+bool App::update_offered() const {
+    if (!updater) return false;
+    const auto st = updater->state();
+    return st == Updater::State::Available || st == Updater::State::Working || st == Updater::State::Failed;
+}
+
+void App::keypad_tick(Input act) {
+    constexpr int kCols = 5, kRows = 3;
+    int col = title.key % kCols, row = title.key / kCols;
+    if (act & in::Left) col = wrap(col - 1, kCols);
+    if (act & in::Right) col = wrap(col + 1, kCols);
+    if (act & in::Up) row = wrap(row - 1, kRows);
+    if (act & in::Down) row = wrap(row + 1, kRows);
+    title.key = row * kCols + col;
+    if (act & btn::Back) {
+        title.keypad = false;
+        return;
+    }
+    if (!(act & in::Bomb)) return;
+    const std::string k = kKeypad[static_cast<std::size_t>(title.key)];
+    if (k == "OK") {
+        title.keypad = false;
+    } else if (k == "DEL") {
+        if (!menu.address.empty()) menu.address.pop_back();
+    } else if (k == "CLEAR") {
+        menu.address.clear();
+    } else if (menu.address.size() < kMaxAddress) {
+        menu.address += k;
+    }
+}
+
+void App::draw_keypad() {
+    const float cx = kScreenW / 2.0f;
+    constexpr float kW = 56, kH = 22;
+    const float x0 = cx - 2.5f * kW, y0 = 230;
+    fill({x0 - 10, y0 - 34, 5 * kW + 20, 3 * kH + 44}, {10, 14, 34, 240});
+    std::string a = menu.address;
+    if ((SDL_GetTicks() / 400) % 2) a += "_";
+    text->draw_centered(cx, y0 - 24, a, color::Yellow);
+    for (int i = 0; i < static_cast<int>(kKeypad.size()); ++i) {
+        const float x = x0 + static_cast<float>(i % 5) * kW, y = y0 + static_cast<float>(i / 5) * kH;
+        const bool sel = i == title.key;
+        fill({x + 2, y, kW - 4, kH - 4}, sel ? SDL_Color{60, 80, 140, 255} : SDL_Color{34, 44, 84, 255});
+        text->draw_centered(x + kW / 2, y + 5, kKeypad[static_cast<std::size_t>(i)], sel ? color::Yellow : color::White);
+    }
+}
+
+void App::text_input(const char* utf8) {
+    if (mode != Mode::Title || title.row != TitleModel::Address) return;
+    for (const char* c = utf8; *c; ++c) {
+        const char ch = *c;
+        const bool ok = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                        ch == '.' || ch == ':' || ch == '-';
+        if (ok && menu.address.size() < kMaxAddress) menu.address.push_back(ch);
+    }
+}
+
+void App::draw_castle() {
+    // The original title picture's castle, 256x144 scaled 2.5x to fill the screen.
+    const SpriteGrid& castle = map.grid("19", "castle");
+    const SDL_FRect src{static_cast<float>(castle.x), static_cast<float>(castle.y), static_cast<float>(castle.w),
+                        static_cast<float>(castle.h)};
+    const SDL_FRect dst{0, 0, kScreenW, kScreenH};
+    SDL_RenderTexture(ren, tex->texture(castle), &src, &dst);
+}
+
+void App::draw_title() {
+    draw_castle();
+
+    const float cx = kScreenW / 2.0f;
+    auto shadowed = [&](float y, const char* s, SDL_Color c, int scale) {
+        for (int d = 1; d <= scale; ++d)
+            text->draw_centered(cx + static_cast<float>(d), y + static_cast<float>(d), s, {0, 0, 0, 255}, scale);
+        text->draw_centered(cx, y, s, c, scale);
+    };
+    shadowed(40, "EIGHT FUSES", color::Yellow, 4);
+    shadowed(82, "UP TO 8 BOMBERS", color::White, 1);
+
+    // a row of bombers in all colours
+    for (int s = 0; s < kMaxPlayers; ++s)
+        draw_bomber(s, static_cast<int>((SDL_GetTicks() / 180 + static_cast<std::uint64_t>(s)) % 3),
+                    cx - 4 * 30 + static_cast<float>(s) * 30, 100);
+
+    static constexpr const char* labels[TitleModel::RowCount] = {
+        "UPDATE",       "LOCAL GAME",   "HOST NETWORK GAME",   "FIND LAN GAMES",   "JOIN BY ADDRESS",
+        "ADDRESS",      "MUSIC",               "EFFECTS",          "SOUND TEST", "QUIT"};
+    const bool offer = update_offered();
+    const float step = offer ? 18.0f : 20.0f;  // one row more fits in the same box
+    fill({cx - 170, 128, 340, 188}, {16, 22, 48, 200});
+    for (int r = offer ? 0 : 1, line = 0; r < TitleModel::RowCount; ++r, ++line) {
+        const float y = 137.0f + static_cast<float>(line) * step;
+        const bool sel = r == title.row;
+        if (sel) fill({cx - 166, y - 5, 332, step - 2}, {60, 80, 140, 255});
+        const SDL_Color c = sel ? color::Yellow : color::White;
+        if (r == TitleModel::Update) {
+            const bool working = updater->state() == Updater::State::Working;
+            const std::string label = working ? "DOWNLOADING V" + updater->version() + "..."
+                                              : "UPDATE TO V" + updater->version();
+            text->draw_centered(cx, y, label, sel ? color::Yellow : SDL_Color{120, 255, 120, 255});
+        } else if (r == TitleModel::Address) {
+            text->draw(cx - 150, y, labels[r], sel ? color::Yellow : color::Dim);
+            std::string a = menu.address;
+            if (sel && (SDL_GetTicks() / 400) % 2) a += "_";
+            text->draw(cx - 70, y, a, c);
+        } else if (r == TitleModel::Music || r == TitleModel::Effects) {
+            text->draw(cx - 150, y, labels[r], sel ? color::Yellow : color::Dim);
+            const int v = r == TitleModel::Music ? menu.music_volume : menu.effects_volume;
+            for (int k = 0; k < 10; ++k)
+                fill({cx - 70 + static_cast<float>(k) * 14, y, 10, 8},
+                     k < v ? (sel ? SDL_Color{255, 220, 80, 255} : SDL_Color{200, 200, 220, 255})
+                           : SDL_Color{60, 70, 110, 255});
+            if (!sound || !sound->available()) text->draw(cx + 80, y, "NO AUDIO", color::Red);
+        } else {
+            text->draw_centered(cx, y, labels[r], c);
+        }
+    }
+    std::string why = status;
+    if (why.empty() && updater && updater->state() == Updater::State::Failed)
+        why = "UPDATE FAILED: " + updater->message();
+    if (!why.empty()) {
+        fill({0, 320, kScreenW, 14}, {0, 0, 0, 160});
+        text->draw_centered(cx, 324, why, color::Red);
+    }
+    // players must have the same version to play together over the network
+    const std::string version = "V" + version_label();
+    text->draw(static_cast<float>(kScreenW) - 8.0f * static_cast<float>(version.size()) - 4.0f, 4, version, color::Dim);
+    if (title.keypad) draw_keypad();
+    fill({0, 338, kScreenW, 14}, {0, 0, 0, 160});
+    char line[96];
+    if (title.keypad) {
+        std::snprintf(line, sizeof line, "A / ENTER TYPES   B / ESC DONE");
+    } else {
+        std::snprintf(line, sizeof line, "A / ENTER CHOOSES   ADDRESS: TYPE, OR A FOR THE KEYPAD   PORT %u", port);
+    }
+    text->draw_centered(cx, 342, line, color::White);
+}
+
+// ---------------------------------------------------------------- LAN game list
+
+void App::open_browser() {
+    browser = net::LanBrowser::open();
+    browse_row = 0;
+    status = browser ? "" : "CANNOT SEARCH THE NETWORK";
+    mode = browser ? Mode::Browse : Mode::Title;
+    menu_prev = 0xff;
+}
+
+void App::browse_tick() {
+    if (!browser) return;
+    browser->poll(static_cast<std::uint32_t>(SDL_GetTicks()));
+    const auto& games = browser->games();
+    const int n = static_cast<int>(games.size());
+    const Input act = nav(input->poll_menu());
+    if (act & btn::Back) {
+        back();
+        return;
+    }
+    if (n > 0) {
+        if (act & in::Up) browse_row = wrap(browse_row - 1, n);
+        if (act & in::Down) browse_row = wrap(browse_row + 1, n);
+    }
+    browse_row = std::clamp(browse_row, 0, std::max(n - 1, 0));
+    if (!(act & in::Bomb) || n == 0) return;
+    const net::LanGame& g = games[static_cast<std::size_t>(browse_row)];
+    if (!g.compatible) return;
+    const std::string addr = g.address + (g.info.game_port == net::kDefaultPort
+                                              ? std::string()
+                                              : ":" + std::to_string(g.info.game_port));
+    browser.reset();
+    if (!join_game(addr)) mode = Mode::Title;  // status says why
+}
+
+void App::draw_browse() {
+    draw_castle();
+    const float cx = kScreenW / 2.0f;
+    for (int d = 1; d <= 2; ++d)
+        text->draw_centered(cx + static_cast<float>(d), 20.0f + static_cast<float>(d), "LAN GAMES", {0, 0, 0, 255}, 2);
+    text->draw_centered(cx, 20, "LAN GAMES", color::Yellow, 2);
+
+    constexpr float kX = 70, kW = 500, kTop = 52, kRowH = 26;
+    constexpr int kShown = 10;
+    fill({kX, kTop, kW, kRowH * kShown + 12}, {16, 22, 48, 210});
+    const auto& games = browser ? browser->games() : std::vector<net::LanGame>{};
+    if (games.empty()) {
+        std::string dots(static_cast<std::size_t>(SDL_GetTicks() / 400 % 4), '.');
+        text->draw_centered(cx, kTop + 100, "SEARCHING THE LOCAL NETWORK" + dots, color::White);
+        text->draw_centered(cx, kTop + 120, "GAMES APPEAR HERE ONCE SOMEONE HOSTS", color::Dim);
+    }
+    const int first = std::clamp(browse_row - kShown + 1, 0, std::max(static_cast<int>(games.size()) - kShown, 0));
+    char line[96];
+    for (int i = 0; i < kShown && first + i < static_cast<int>(games.size()); ++i) {
+        const int r = first + i;
+        const net::LanGame& g = games[static_cast<std::size_t>(r)];
+        const float y = kTop + 8 + static_cast<float>(i) * kRowH;
+        const bool sel = r == browse_row;
+        if (sel) fill({kX + 4, y - 3, kW - 8, kRowH - 4}, {60, 80, 140, 255});
+        const SDL_Color c = !g.compatible ? color::Dim : sel ? color::Yellow : color::White;
+        text->draw(kX + 14, y, g.info.name, c);
+        std::snprintf(line, sizeof line, "%s:%u", g.address.c_str(), g.info.game_port);
+        text->draw(kX + 14, y + 10, line, color::Dim);
+        if (!g.compatible) {
+            text->draw(kX + 330, y + (g.version.empty() ? 4 : 0), "OTHER VERSION", color::Red);
+            if (!g.version.empty()) text->draw(kX + 330, y + 10, g.version, color::Dim);
+            continue;
+        }
+        std::snprintf(line, sizeof line, "%u/%d", g.info.players, kMaxPlayers);
+        text->draw(kX + 250, y + 4, line, g.info.players >= kMaxPlayers ? color::Red : c);
+        text->draw(kX + 330, y + 4, g.info.in_match ? "MATCH RUNNING" : "IN LOBBY",
+                   g.info.in_match ? color::Dim : color::Green);
+    }
+    fill({0, 338, kScreenW, 14}, {0, 0, 0, 160});
+    text->draw_centered(cx, 342, games.empty() ? "B / ESC BACK" : "UP/DOWN SELECT   A / ENTER JOINS   B / ESC BACK",
+                        color::White);
+}
+
+// ---------------------------------------------------------------- client lobby
+
+void App::lobby_tick() {
+    const Input act = nav(input->poll_menu());
+    if (act & btn::Back) back();
+}
+
+void App::draw_lobby() {
+    fill({0, 0, kScreenW, kScreenH}, {24, 26, 48, 255});
+    text->draw_centered(kScreenW / 2.0f, 14, "NETWORK BATTLE", color::Yellow, 2);
+
+    fill({24, 44, 300, 290}, {34, 44, 84, 255});
+    char line[96];
+    float y = 54;
+    fill({28, y - 5, 292, 18}, {60, 80, 140, 255});
+    text->draw(40, y, "PLAYERS HERE", color::Yellow);
+    std::snprintf(line, sizeof line, "%d", menu.players);
+    text->draw(308 - Text::width(line), y, line, color::Yellow);
+    y += 26;
+    text->draw(40, y, "HOST SETTINGS", color::Dim);
+    y += 18;
+    if (net->connected()) {
+        for (int r = MenuModel::Mode; r < MenuModel::Start; ++r) {
+            text->draw(40, y, host_menu.row_label(r), r >= MenuModel::Fire ? color::Dim : color::White);
+            const std::string v = host_menu.value_text(r);
+            text->draw(308 - Text::width(v), y, v, v == "OFF" ? color::Red : v == "ON" ? color::Green : color::White);
+            y += 16;
+        }
+    }
+
+    draw_slots(340, 44, 276, 290);
+
+    if (net->connected()) {
+        std::snprintf(line, sizeof line, "WAITING FOR THE HOST TO START   PING %d MS   B / ESC LEAVES", net->ping_ms());
+    } else {
+        std::snprintf(line, sizeof line, "CONNECTING TO %s ...", menu.address.c_str());
+    }
+    text->draw_centered(kScreenW / 2.0f, 342, line, color::Dim);
+}
+
+// Who plays which colour: this machine's players with their controllers,
+// remote ones by the machine they sit at.
+void App::draw_slots(float x, float y, float w, float h) {
+    fill({x, y, w, h}, {34, 44, 84, 255});
+    text->draw(x + 12, y + 10, "PLAYERS", color::Yellow);
+
+    std::array<std::uint8_t, kMaxPlayers> owner;
+    owner.fill(net::kNoOwner);
+    std::uint8_t self = 0;
+    if (net) {
+        if (!net->connected()) return;
+        owner = net->lobby_slots();
+        self = net->self();
+    } else {
+        for (int s = 0; s < menu.players; ++s) owner[static_cast<std::size_t>(s)] = 0;
+    }
+    int local = 0;
+    char line[32];
+    for (int s = 0; s < kMaxPlayers; ++s) {
+        const float ry = y + 28 + static_cast<float>(s) * 32;
+        const std::uint8_t o = owner[static_cast<std::size_t>(s)];
+        const bool on = o != net::kNoOwner;
+        if (on) draw_bomber(s, 0, x + 12, ry);
+        std::snprintf(line, sizeof line, "P%d", s + 1);
+        text->draw(x + 44, ry + 2, line, on ? color::Yellow : color::Dim);
+        text->draw(x + 76, ry + 2, player_names[static_cast<std::size_t>(s)], on ? color::White : color::Dim);
+        if (!on) continue;
+        if (o == self) {
+            const auto& src = input->source(local++);
+            const bool none = src.kind == LocalInput::Source::Kind::None;
+            text->draw(x + 44, ry + 13, none ? "NO CONTROLLER" : src.label(), none ? color::Red : color::Dim);
+        } else {
+            if (o == 0) {
+                std::snprintf(line, sizeof line, "AT THE HOST");
+            } else {
+                std::snprintf(line, sizeof line, "AT GUEST %d", o);
+            }
+            text->draw(x + 44, ry + 13, line, color::Green);
+        }
+    }
+}
+
+}  // namespace md

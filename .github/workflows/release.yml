@@ -1,0 +1,97 @@
+# Pushing a tag v<version> (matching project(... VERSION) in CMakeLists.txt)
+# builds the single-file executables and publishes them as a GitHub release
+# with their SHA256SUMS; the game's updater installs from there.
+#
+#   git tag v0.2.0 && git push origin v0.2.0
+#
+# The Linux build is made on the oldest supported Ubuntu, so it runs on any
+# newer distribution and on SteamOS (Steam Deck). No original game data is
+# ever part of a release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag matches the project version
+        run: |
+          version=$(sed -n 's/^project(eightfuses VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "project version $version, tag ${GITHUB_REF_NAME}"
+          test "v$version" = "${GITHUB_REF_NAME}"
+
+  linux:
+    needs: check
+    runs-on: ubuntu-22.04  # glibc 2.35: runs on this and anything newer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: .github/scripts/install-linux-deps.sh && sudo apt-get install -y --no-install-recommends g++-12
+      - name: Configure
+        env:
+          CC: gcc-12
+          CXX: g++-12
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEIGHTFUSES_STATIC=ON
+          -DEIGHTFUSES_UPDATE_REPO=${{ github.repository }}
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: |
+          strip build/eightfuses
+          ./build/eightfuses --version
+          mkdir dist && cp build/eightfuses dist/eightfuses-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/
+
+  windows:
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mingw-w64 ninja-build
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake
+          -DCMAKE_BUILD_TYPE=Release -DEIGHTFUSES_STATIC=ON -DEIGHTFUSES_BUILD_TESTS=OFF
+          -DEIGHTFUSES_UPDATE_REPO=${{ github.repository }}
+      - name: Build
+        run: cmake --build build
+      - name: Package
+        run: |
+          x86_64-w64-mingw32-strip build/eightfuses.exe
+          mkdir dist && cp build/eightfuses.exe dist/eightfuses-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/
+
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum eightfuses-* > SHA256SUMS && cat SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${GITHUB_REF_NAME}" dist/* --title "Eight Fuses ${GITHUB_REF_NAME}"
+          --notes-file .github/release-notes.md

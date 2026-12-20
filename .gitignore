@@ -1,0 +1,36 @@
+# Build output (also holds screenshots and decoded sprites made from the
+# original game: never commit those)
+build/
+/out/
+
+# The original game's files are never part of this repository: every player
+# uses their own copy. Ignored wherever they are put, in either case.
+dyna/
+game-files/
+GFX/
+gfx/
+PAL/
+PIC/
+*.IMG
+*.img
+*.DAT
+*.dat
+*.EXE
+*.exe
+*.CFG
+*.MS
+MUSIC
+*.png
+*.bmp
+*.voc
+*.VOC
+*.cmf
+*.CMF
+*.mod
+*.MOD
+
+# Local tool settings
+.claude/
+.vscode/
+.idea/
+*.swp

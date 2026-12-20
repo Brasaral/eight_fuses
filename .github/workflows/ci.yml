@@ -1,0 +1,35 @@
+# Builds and tests every push and pull request: Linux (with the tests) and the
+# Windows executable (cross-compiled with MinGW-w64).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: .github/scripts/install-linux-deps.sh
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEIGHTFUSES_STATIC=ON
+      - name: Build
+        run: cmake --build build
+      - name: Test (tests needing the original game's files are skipped)
+        run: ctest --test-dir build --output-on-failure
+
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mingw-w64 ninja-build
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake
+          -DCMAKE_BUILD_TYPE=Release -DEIGHTFUSES_STATIC=ON -DEIGHTFUSES_BUILD_TESTS=OFF
+      - name: Build
+        run: cmake --build build

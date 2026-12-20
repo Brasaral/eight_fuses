@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>eightfuses sprite viewer</title>
+<style>
+  :root { --bg:#1d1f24; --panel:#272a31; --line:#3a3e48; --text:#e4e6eb; --dim:#9aa0ab; --acc:#f0b429; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:13px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:260px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); overflow:auto; padding:8px; }
+  aside input { width:100%; margin-bottom:6px; }
+  .grp { padding:3px 6px; cursor:pointer; border-radius:3px; white-space:nowrap; }
+  .grp:hover { background:#333743; }
+  .grp.sel { background:var(--acc); color:#000; }
+  .hdr { color:var(--dim); margin:8px 0 2px; font-size:11px; text-transform:uppercase; letter-spacing:.05em; }
+  main { overflow:auto; padding:12px 16px; }
+  h2 { margin:0 0 4px; font-size:16px; }
+  .note { color:var(--dim); margin-bottom:10px; }
+  .verify { color:#ff9f6b; }
+  .strip { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 14px; }
+  .cell { background:#ff00ff22; border:1px solid var(--line); padding:2px; text-align:center; cursor:pointer; }
+  .cell.on { border-color:var(--acc); }
+  .cell canvas { display:block; image-rendering:pixelated; }
+  .cell span { font-size:10px; color:var(--dim); }
+  .row { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+  .box { background:var(--panel); border:1px solid var(--line); padding:10px; border-radius:4px; }
+  canvas.big { image-rendering:pixelated; background:repeating-conic-gradient(#2c2f37 0 25%, #353944 0 50%) 0 0/16px 16px; }
+  label { display:inline-flex; gap:4px; align-items:center; margin-right:10px; }
+  input[type=text] { background:#15171b; color:var(--text); border:1px solid var(--line); padding:3px 5px; font-family:monospace; }
+  button { background:#363a45; color:var(--text); border:1px solid var(--line); padding:3px 8px; cursor:pointer; border-radius:3px; }
+  button:hover { border-color:var(--acc); }
+  .presets button { margin:0 4px 4px 0; }
+  table.dirs td { padding:2px 4px; }
+  table.dirs input { width:110px; }
+  .err { color:#ff6b6b; padding:20px; }
+  kbd { background:#15171b; border:1px solid var(--line); border-radius:3px; padding:0 4px; }
+</style>
+</head>
+<body>
+<aside>
+  <input id="filter" type="text" placeholder="filter groups…">
+  <div id="groups"></div>
+</aside>
+<main id="main"><div class="note">Loading…</div></main>
+
+<script>
+// Paths are relative to the project root; serve the project root (python3 -m http.server).
+const SPEC = '/data/sprites.json';
+const SPRITES = '/build/sprites';
+
+let groups = [];   // {id, group, name, grid, labels, sheetDoc}
+let cur = null;
+let images = [];
+let seq = [];
+let timer = null, frameIdx = 0;
+const walkState = { x: 64, y: 48, dir: 'down', moving: false, step: 0, keys: new Set() };
+
+function labelsFor(g) {
+  const out = [];
+  for (let i = 0; i < g.count; i++) {
+    out.push(g.names ? (Array.isArray(g.names) ? g.names[i] : g.names[i]) : String(i).padStart(2, '0'));
+  }
+  return out;
+}
+
+async function init() {
+  let spec;
+  try { spec = await (await fetch(SPEC)).json(); }
+  catch (e) { document.getElementById('main').innerHTML = `<div class="err">Could not load ${SPEC}. Serve the project root and open /tools/viewer/.</div>`; return; }
+  const L = spec.tileset_layout;
+  for (const [world, sheet] of Object.entries(L.sheets))
+    for (const [name, g] of Object.entries(L.grids))
+      if (!name.startsWith('_')) groups.push({ id: `${world}/${name}`, group: world, name, grid: g, sheet, labels: labelsFor(g), doc: L._doc });
+  for (const [sheet, s] of Object.entries(spec.sheets))
+    for (const [name, g] of Object.entries(s.grids))
+      groups.push({ id: `sheet${sheet}/${name}`, group: `sheet${sheet}`, name, grid: g, sheet, labels: labelsFor(g), doc: s._doc, layout: s.frame_layout });
+  window.SPECDATA = spec;
+  renderList();
+  const start = location.hash.slice(1) || 'sheet02/bomber_white';
+  select(groups.find(g => g.id === start) || groups[0]);
+}
+
+function renderList() {
+  const f = document.getElementById('filter').value.toLowerCase();
+  const el = document.getElementById('groups');
+  el.innerHTML = '';
+  let last = null;
+  for (const g of groups) {
+    if (f && !g.id.toLowerCase().includes(f)) continue;
+    if (g.group !== last) { const h = document.createElement('div'); h.className = 'hdr'; h.textContent = g.group; el.append(h); last = g.group; }
+    const d = document.createElement('div');
+    d.className = 'grp' + (cur === g ? ' sel' : '');
+    d.textContent = g.name + (g.grid.verify ? ' ⚠' : '');
+    d.onclick = () => select(g);
+    el.append(d);
+  }
+}
+document.getElementById('filter').oninput = renderList;
+
+function loadImg(src) {
+  return new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+}
+
+async function select(g) {
+  cur = g; location.hash = g.id; renderList();
+  images = await Promise.all(g.labels.map(l => loadImg(`${SPRITES}/${g.group}/${g.name}_${l}.png`)));
+  if (cur !== g) return;
+  seq = g.labels.map((_, i) => i);
+  frameIdx = 0;
+  renderMain();
+}
+
+function isWalkSet(g) { return /bomber_|_walk$/.test(g.name) && g.grid.count >= 12; }
+
+function defaultDirs() {
+  const lay = (SPECDATA.sheets['02'] || {}).frame_layout || {};
+  const saved = JSON.parse(localStorage.getItem('dirs') || 'null');
+  return saved || { down: lay.walk_down || [0,1,2], right: lay.walk_right || [3,4,5], left: lay.walk_left || [6,7,8], up: lay.walk_up || [9,10,11] };
+}
+
+function renderMain() {
+  const g = cur, m = document.getElementById('main');
+  clearInterval(walkTimer);
+  const missing = images.filter(i => !i).length;
+  const w = g.grid.w, h = g.grid.h;
+  m.innerHTML = `
+    <h2>${g.id}</h2>
+    <div class="note">${g.grid.count} frames · ${w}×${h} · sheet ${g.sheet}.png @ (${g.grid.x},${g.grid.y})
+      ${g.grid.verify ? `<div class="verify">⚠ ${g.grid.verify}</div>` : ''}
+      ${missing ? `<div class="err">${missing} sprite files missing. Run tools/extract_sprites.py build/decoded build/sprites</div>` : ''}</div>
+    <div class="strip" id="strip"></div>
+    <div class="row">
+      <div class="box">
+        <canvas class="big" id="anim"></canvas>
+        <div style="margin-top:8px">
+          <label>sequence <input type="text" id="seq" size="28" value="${seq.join(',')}"></label><br>
+          <label>fps <input type="range" id="fps" min="1" max="30" value="${localStorage.getItem('fps')||8}"><span id="fpsv"></span></label>
+          <label>zoom <input type="range" id="zoom" min="1" max="10" value="${localStorage.getItem('zoom')||6}"></label>
+          <label><input type="checkbox" id="pp"> ping-pong</label>
+          <div id="cur" class="note" style="margin-top:4px"></div>
+          <div class="presets" id="presets"></div>
+        </div>
+      </div>
+      ${isWalkSet(g) ? walkBox() : ''}
+    </div>`;
+  const strip = document.getElementById('strip');
+  images.forEach((img, i) => {
+    const c = document.createElement('div'); c.className = 'cell' + (seq.includes(i) ? ' on' : '');
+    const cv = document.createElement('canvas'); const z = Math.max(2, Math.floor(64 / Math.max(w, h)));
+    cv.width = w * z; cv.height = h * z;
+    const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false; if (img) ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    c.append(cv); const s = document.createElement('span'); s.textContent = `${i}` + (g.labels[i] !== String(i).padStart(2,'0') ? ` ${g.labels[i]}` : ''); c.append(s);
+    c.title = 'click: play this frame only · shift-click: add to sequence';
+    c.onclick = e => { seq = e.shiftKey ? [...seq, i] : [i]; document.getElementById('seq').value = seq.join(','); updateStrip(); frameIdx = 0; };
+    strip.append(c);
+  });
+  document.getElementById('seq').oninput = e => { seq = parseSeq(e.target.value); frameIdx = 0; updateStrip(); };
+  for (const id of ['fps', 'zoom']) document.getElementById(id).oninput = e => { localStorage.setItem(id, e.target.value); restart(); };
+  const pre = document.getElementById('presets');
+  const addPreset = (name, s) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { seq = s; document.getElementById('seq').value = s.join(','); frameIdx = 0; updateStrip(); }; pre.append(b); };
+  addPreset('all', g.labels.map((_, i) => i));
+  if (g.layout) for (const [k, v] of Object.entries(g.layout)) if (Array.isArray(v)) addPreset(k, v);
+  if (isWalkSet(g)) {
+    const d = defaultDirs();
+    for (const k of ['down','right','left','up']) addPreset('walk ' + k, [d[k][0], d[k][1], d[k][0], d[k][2]]);
+    setupWalk();
+  }
+  restart();
+}
+
+function parseSeq(s) { return s.split(/[ ,]+/).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n < images.length); }
+function updateStrip() { document.querySelectorAll('#strip .cell').forEach((c, i) => c.classList.toggle('on', seq.includes(i))); }
+
+function restart() {
+  clearInterval(timer);
+  const fps = +document.getElementById('fps').value; document.getElementById('fpsv').textContent = fps;
+  const z = +document.getElementById('zoom').value;
+  const cv = document.getElementById('anim'); cv.width = cur.grid.w * z; cv.height = cur.grid.h * z;
+  let dir = 1;
+  const tick = () => {
+    if (!seq.length) return;
+    const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height);
+    const i = seq[frameIdx % seq.length]; if (images[i]) ctx.drawImage(images[i], 0, 0, cv.width, cv.height);
+    document.getElementById('cur').textContent = `frame ${i} (${cur.labels[i]})  [${frameIdx % seq.length + 1}/${seq.length}]`;
+    if (document.getElementById('pp').checked && seq.length > 1) {
+      if (frameIdx + dir >= seq.length || frameIdx + dir < 0) dir = -dir;
+      frameIdx += dir;
+    } else frameIdx = (frameIdx + 1) % seq.length;
+  };
+  tick(); timer = setInterval(tick, 1000 / fps);
+}
+
+// ---- walk test: move the bomber with arrow keys over a world floor ----
+function walkBox() {
+  const d = defaultDirs();
+  return `<div class="box">
+    <b>Walk test</b> <span class="note">— hold <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd>. If the sprite faces the wrong way, edit the frames.</span>
+    <div style="margin:6px 0"><canvas class="big" id="field"></canvas></div>
+    <table class="dirs">${['down','right','left','up'].map(k => `<tr><td>${k}</td><td><input type="text" data-dir="${k}" value="${d[k].join(',')}"></td></tr>`).join('')}</table>
+    <button id="saveDirs">save mapping</button> <button id="copyDirs">copy as JSON</button> <span id="dirmsg" class="note"></span>
+  </div>`;
+}
+
+let walkTimer = null, floorImg = null, blockImg = null;
+async function setupWalk() {
+  clearInterval(walkTimer);
+  floorImg = await loadImg(`${SPRITES}/world1/floor_floor.png`);
+  blockImg = await loadImg(`${SPRITES}/world1/hard_block_00.png`);
+  const cv = document.getElementById('field'); if (!cv) return;
+  const Z = 3, W = 13 * 16, H = 7 * 16;
+  cv.width = W * Z; cv.height = H * Z;
+  const readDirs = () => { const o = {}; document.querySelectorAll('[data-dir]').forEach(i => o[i.dataset.dir] = parseSeq(i.value)); return o; };
+  document.getElementById('saveDirs').onclick = () => { localStorage.setItem('dirs', JSON.stringify(readDirs())); document.getElementById('dirmsg').textContent = 'saved in this browser'; };
+  document.getElementById('copyDirs').onclick = () => {
+    const d = readDirs();
+    const txt = JSON.stringify({ walk_down: d.down, walk_right: d.right, walk_left: d.left, walk_up: d.up });
+    navigator.clipboard.writeText(txt).then(() => document.getElementById('dirmsg').textContent = 'copied: ' + txt, () => document.getElementById('dirmsg').textContent = txt);
+  };
+  const ws = walkState;
+  walkTimer = setInterval(() => {
+    const dirs = readDirs();
+    const k = ws.keys;
+    let dx = 0, dy = 0;
+    if (k.has('ArrowLeft')) { dx = -1; ws.dir = 'left'; } else if (k.has('ArrowRight')) { dx = 1; ws.dir = 'right'; }
+    else if (k.has('ArrowUp')) { dy = -1; ws.dir = 'up'; } else if (k.has('ArrowDown')) { dy = 1; ws.dir = 'down'; }
+    ws.moving = dx || dy;
+    ws.x = Math.max(0, Math.min(W - cur.grid.w, ws.x + dx));
+    ws.y = Math.max(0, Math.min(H - cur.grid.h, ws.y + dy));
+    if (ws.moving) ws.step++;
+    const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
+    for (let ty = 0; ty < 7; ty++) for (let tx = 0; tx < 13; tx++) {
+      const im = (tx % 2 && ty % 2) ? blockImg : floorImg;
+      if (im) ctx.drawImage(im, tx * 16 * Z, ty * 16 * Z, 16 * Z, 16 * Z);
+    }
+    const f = dirs[ws.dir] || [0];
+    const cycle = [f[0], f[1], f[0], f[2]].filter(v => v !== undefined);
+    const fi = ws.moving ? cycle[Math.floor(ws.step / 6) % cycle.length] : f[0];
+    const img = images[fi];
+    if (img) ctx.drawImage(img, ws.x * Z, ws.y * Z, cur.grid.w * Z, cur.grid.h * Z);
+  }, 1000 / 60);
+}
+addEventListener('keydown', e => { if (e.key.startsWith('Arrow') && e.target.tagName !== 'INPUT') { walkState.keys.add(e.key); e.preventDefault(); } });
+addEventListener('keyup', e => walkState.keys.delete(e.key));
+
+addEventListener('hashchange', () => {
+  const g = groups.find(g => g.id === location.hash.slice(1));
+  if (g && g !== cur) select(g);
+});
+
+init();
+</script>
+</body>
+</html>

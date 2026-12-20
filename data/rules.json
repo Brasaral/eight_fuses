@@ -1,0 +1,73 @@
+{
+  "_doc": "Tunable battle rules. Times in seconds, speeds in pixels per tick at 60 ticks/s. Icons refer to data/sprites.json sheet01/powerups.",
+
+  "match": {
+    "_doc": "Defaults for lobby settings the host can change per match.",
+    "arena_width": 19,
+    "arena_height": 13,
+    "arena_max_width": 25,
+    "arena_max_height": 17,
+    "time_limit": 180,
+    "sudden_death": true,
+    "sudden_death_interval": 0.15,
+    "wins_needed": 3,
+    "world": 1,
+    "brick_density": 0.75,
+    "spawn_clear_radius": 2,
+    "enabled_powerups": ["fire", "bomb", "speed", "kick", "invulnerability", "curse", "extra_life"],
+    "drop_chance_presets": {"none": 0.0, "low": 0.15, "normal": 0.3, "high": 0.5}
+  },
+
+  "player": {
+    "start_bombs": 1,
+    "start_range": 2,
+    "start_speed": 1.0,
+    "max_bombs": 8,
+    "max_range": 8,
+    "speed_step": 0.25,
+    "max_speed_steps": 4
+  },
+
+  "coop": {
+    "_doc": "Co-op replaces these player values (battle keeps the ones above).",
+    "start_range": 1,
+    "speed_step": 0.125
+  },
+
+  "bomb": {
+    "fuse": 2.5,
+    "flame_duration": 0.5,
+    "chain_reaction": true
+  },
+
+  "bricks": {
+    "drop_chance": 0.3,
+    "drop_weights": {
+      "fire": 30,
+      "bomb": 30,
+      "speed": 15,
+      "kick": 10,
+      "invulnerability": 5,
+      "curse": 10,
+      "extra_life": 5
+    }
+  },
+
+  "powerups": {
+    "fire":            {"icon": "fire",   "effect": "range +1 (up to max_range)"},
+    "bomb":            {"icon": "bomb",   "effect": "bombs +1 (up to max_bombs)"},
+    "speed":           {"icon": "speed",  "effect": "speed +1 step (up to max_speed_steps)"},
+    "kick":            {"icon": "remote", "effect": "walking into a bomb kicks it; it slides until blocked",
+                        "kick_speed": 4.0, "stop_by_walking_into": true},
+    "invulnerability": {"icon": "heart",  "effect": "immune to flames, player blinks", "duration": 10},
+    "curse":           {"icon": "skull",  "effect": "one random curse; touching another player passes it on", "duration": 15,
+                        "curses": ["slow", "reversed_controls", "no_bombs", "auto_drop", "min_range"]},
+    "extra_life":      {"icon": "extra_life", "effect": "co-op only: one team life per player"}
+  },
+
+  "on_death": {
+    "scatter_powerups": true
+  },
+
+  "flames_destroy_powerups": true
+}

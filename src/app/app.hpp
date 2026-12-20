@@ -1,0 +1,205 @@
+#pragma once
+#include <array>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <SDL3/SDL.h>
+
+#include "assets/sprite_map.hpp"
+#include "core/match.hpp"
+#include "input/local_input.hpp"
+#include "net/session.hpp"
+#include "render/game_renderer.hpp"
+#include "render/text.hpp"
+#include "render/textures.hpp"
+#include "app/sound.hpp"
+#include "app/updater.hpp"
+
+namespace md {
+
+// Match setup choices (battle or co-op). Saved between runs.
+struct MenuModel {
+    // In co-op, Wins is the team's lives and TimeUp is friendly fire.
+    enum Row { Mode, Pace, BombColor, Wins, World, ArenaSize, Time, TimeUp, Items, Fire, Bomb, Speed, Kick, Shield, Curse, Start, RowCount };
+
+    bool coop = false;
+    int players = 2;  // seats taken on the join screen (LocalInput)
+    std::vector<std::string> seats;  // which device sat where, remembered (LocalInput::save_seats)
+    int lives = 3;  // co-op team lives
+    bool friendly_fire = true;
+    bool fast = false;  // game speed: NORMAL (the original's pace) or FAST
+    bool own_bomb_colors = false;  // BOMB COLOR: all BLACK or each player's OWN
+    int wins = 3;
+    int world = 1;  // 0 = random
+    int arena = -1;  // index into kArenaSizes, -1 = AUTO
+    int time = 5;   // index into kTimes
+    bool sudden_death = true;
+    int items = 2;  // index into kItemFrequencies
+    std::array<bool, 6> enabled{true, true, true, true, true, true};  // Fire..Curse
+    int row = Start;
+    std::string address = "127.0.0.1";  // last address joined
+    int music_volume = 4, effects_volume = 8;  // 0-10; the 90s music is best kept in the background
+
+    static constexpr std::array<int, 8> kTimes{0, 60, 90, 120, 150, 180, 240, 300};  // seconds, 0 = none
+    static constexpr std::array<const char*, 4> kItemFrequencies{"NONE", "LOW", "NORMAL", "HIGH"};
+    static constexpr std::array<int, 4> kItemPermille{0, 150, 300, 500};
+
+    void change(int delta);  // left/right on the current row
+    std::string value_text(int row) const;
+    const char* row_label(int row) const;
+
+    MatchSettings to_settings(const Rules& base, std::uint64_t seed) const;
+
+    // The host's choices as shown to clients in the lobby (everything but players).
+    std::vector<std::uint8_t> lobby_blob() const;
+    void apply_lobby_blob(const std::vector<std::uint8_t>& blob);
+
+    void load(const std::filesystem::path& file);
+    void save(const std::filesystem::path& file) const;
+};
+
+// Random-walking bots for --demo: hold a direction for a while, sometimes bomb.
+struct DemoBots {
+    Rng rng = Rng::seeded(12345);
+    std::array<Input, kMaxPlayers> held{};
+    std::array<int, kMaxPlayers> left{};
+    Inputs next();
+};
+
+// First screen: local or network play.
+struct TitleModel {
+    // Update is shown only while a newer version is offered.
+    enum Row { Update, Local, Host, Find, Join, Address, Music, Effects, SoundTest, Quit, RowCount };
+    int row = Local;
+    bool keypad = false;  // the on-screen address keypad is open (gamepads)
+    int key = 0;          // its selected key
+};
+
+// On-screen keypad for the address: 3 rows of 5 keys.
+inline constexpr std::array<const char*, 15> kKeypad{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+                                                     ".", ":", "DEL", "CLEAR", "OK"};
+
+class App {
+public:
+    enum class Mode {
+        Title,
+        Menu,   // battle setup: local, or hosting (then it is also the lobby)
+        Lobby,  // client: waiting for the host
+        Match,
+        SoundTest,
+        Browse,  // games found on the local network
+        Join,    // players take their seats: press bomb to join
+    };
+    // Where the join screen leads.
+    enum class After { Local, Host, Find, JoinAddress };
+
+    SDL_Window* window = nullptr;
+    SDL_Renderer* ren = nullptr;
+    SpriteMap map;
+    Rules base_rules;
+    std::unique_ptr<TextureCache> tex;
+    std::unique_ptr<GameRenderer> renderer;
+    std::unique_ptr<Text> text;
+    std::unique_ptr<LocalInput> input;
+    std::unique_ptr<Sound> sound;  // null in screenshot runs
+    std::unique_ptr<Updater> updater;  // null if this build does not update itself
+    std::vector<std::string> player_names;
+    std::filesystem::path menu_file;
+
+    Mode mode = Mode::Title;
+    TitleModel title;
+    MenuModel menu;
+    MatchSettings settings;
+    MatchState match;
+    bool demo = false;
+    std::optional<int> time_override_seconds;  // --time, for testing
+    int start_stage = 1;                       // --stage: co-op stage within the world, for testing
+    DemoBots bots;
+    bool quit = false;
+    After after_join = After::Local;
+    bool paused = false;  // the pause menu is open over the match
+    int pause_row = 0;
+    bool pause_prev = false;   // pause button down last tick
+    bool swallow_bomb = false;  // after the pause menu: bomb buttons count once released
+    std::vector<LocalInput::Source> join_held;  // join screen: devices whose join/leave was down
+    int join_notice = 0;        // join screen: ticks to show "join first"
+    Inputs local_inputs();      // this machine's players, with the pause rules applied
+
+    // ---- network ----
+    std::unique_ptr<net::Session> net;  // set while hosting or joined
+    std::uint16_t port = net::kDefaultPort;
+    int input_delay = 2;
+    std::optional<int> autostart;            // host: start once this many players are in (testing)
+    std::optional<std::uint32_t> exit_after;  // print the confirmed hash at this tick, then quit (testing)
+    MenuModel host_menu;                     // client: the host's settings, for display
+    std::unique_ptr<net::LanBrowser> browser;  // while the LAN game list is open
+    int browse_row = 0;
+
+    void start_match(std::uint64_t seed);
+    bool host_game();                        // false: see status
+    bool join_game(const std::string& addr);  // "host" or "host:port"
+    void open_browser();                     // the LAN game list
+    void open_join(After next);              // the join screen, then `next`
+    void tick();                             // one 60 Hz step of whatever is on screen
+    void draw();
+    void key(SDL_Keycode k);
+    void text_input(const char* utf8);  // typed characters (address field)
+    const std::string& status_text() const { return status; }
+
+private:
+    // menu navigation with key repeat
+    Input menu_prev = 0;
+    int menu_repeat = 0;
+    Input nav(Input held);  // presses plus auto-repeat of held directions
+
+    // messages
+    std::string status;  // title screen: why we are back here
+    std::string notice;  // in game: someone left, desync
+    int notice_ticks = 0;
+    std::optional<std::uint32_t> desync_tick;
+    int stall_ticks = 0;
+    int exit_countdown = -1;
+
+    // sound
+    MatchState sound_prev_;
+    int sound_test_row = 0;
+    void update_sound();
+    void sound_test_tick();
+    void draw_sound_test();
+
+    void join_tick();
+    void draw_join();
+    void leave_join();  // continue past the join screen
+    void back();        // Back button / Esc on the current screen
+    void pause_tick(Input act);
+    void draw_pause();
+    void keypad_tick(Input act);
+    void draw_keypad();
+    void menu_tick();
+    void draw_menu();
+    void title_tick();
+    bool update_offered() const;  // the title screen shows the UPDATE row
+    void draw_title();
+    void draw_castle();  // the title picture as a full-screen background
+    void browse_tick();
+    void draw_browse();
+    void lobby_tick();
+    void draw_lobby();
+    void draw_slots(float x, float y, float w, float h);
+    void net_events();
+    void net_match_tick();
+    void back_to_title(std::string why);
+    void end_match();  // back to the setup / lobby screen
+    void draw_match();
+    void draw_hud();
+    void draw_scoreboard();
+    void draw_champion();
+    void draw_coop_end();  // game over, or every stage cleared
+    void draw_bomber(int slot, int frame, float x, float y, int scale = 1);
+    void fill(SDL_FRect r, SDL_Color c);
+};
+
+}  // namespace md
