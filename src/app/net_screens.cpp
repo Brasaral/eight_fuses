@@ -136,11 +136,12 @@ void App::net_match_tick() {
 void App::title_tick() {
     if (updater && updater->state() == Updater::State::Ready) {  // the new version is in place
         menu.save(menu_file);
-        if (updater->restart()) {
+        const bool started = updater->restart();
+        updater.reset();  // start it once, whatever happens next
+        if (started) {
             quit = true;
         } else {
             status = "UPDATED: PLEASE START THE GAME AGAIN";
-            updater.reset();
         }
         return;
     }
