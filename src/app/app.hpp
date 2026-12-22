@@ -122,6 +122,11 @@ public:
     float cam_x = 0, cam_y = 0;
     int cam_round = -1;  // the round / stage the camera was placed for
     void update_camera();
+    std::vector<int> local_slots() const;  // this machine's player slots
+    // Co-op, once every monster is beaten and the exit is still hidden: how
+    // close this machine's nearest living player is (0 cold .. 3 burning),
+    // else -1. Only shown, never part of the game.
+    int exit_warmth() const;
     bool paused = false;  // the pause menu is open over the match
     int pause_row = 0;
     bool pause_prev = false;   // pause button down last tick

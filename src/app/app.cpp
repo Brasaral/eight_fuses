@@ -38,16 +38,41 @@ void App::start_match(std::uint64_t seed) {
     stall_ticks = 0;
 }
 
+std::vector<int> App::local_slots() const {
+    if (net) return net->local_slots();
+    std::vector<int> mine;
+    for (int i = 0; i < kMaxPlayers; ++i)
+        if (settings.players & (1u << i)) mine.push_back(i);
+    return mine;
+}
+
+int App::exit_warmth() const {
+    const GameState& g = match.game;
+    if (settings.rules.mode != GameMode::Coop || g.exit_shown || g.exit.x < 0 || monsters_left(g) > 0) return -1;
+    // walking distance in cells from the nearest of this machine's living
+    // players (if all of them are down, from anyone still standing)
+    auto nearest = [&](bool mine_only) {
+        int best = -1;
+        const std::vector<int> mine = local_slots();
+        for (int i = 0; i < kMaxPlayers; ++i) {
+            const Player& p = g.players[static_cast<std::size_t>(i)];
+            if (p.state != PlayerState::Alive) continue;
+            if (mine_only && std::find(mine.begin(), mine.end(), i) == mine.end()) continue;
+            const int d = std::abs(cell_of(p.x) - g.exit.x) + std::abs(cell_of(p.y) - g.exit.y);
+            if (best < 0 || d < best) best = d;
+        }
+        return best;
+    };
+    int d = nearest(true);
+    if (d < 0) d = nearest(false);
+    if (d < 0) return -1;
+    return d <= 3 ? 3 : d <= 7 ? 2 : d <= 13 ? 1 : 0;
+}
+
 void App::update_camera() {
     const GameState& g = match.game;
     if (!scrolls_x(g.arena.w) && !scrolls_y(g.arena.h)) return;
-    std::vector<int> mine;  // this machine's slots
-    if (net) {
-        mine = net->local_slots();
-    } else {
-        for (int i = 0; i < kMaxPlayers; ++i)
-            if (settings.players & (1u << i)) mine.push_back(i);
-    }
+    const std::vector<int> mine = local_slots();
     float lo_x = 1e9f, hi_x = -1e9f, lo_y = 1e9f, hi_y = -1e9f;
     for (int i : mine) {
         const Player& p = g.players[static_cast<std::size_t>(i)];
@@ -376,8 +401,24 @@ void App::draw_hud() {
         std::snprintf(line, sizeof line, "SCORE %d", match.score + g.score);
         text->draw(bar.x + bar.w - 8 - Text::width(line), bar.y + 4, line, color::Yellow);
         const int left = monsters_left(g);
-        std::snprintf(line, sizeof line, left ? "MONSTERS %d" : "FIND THE EXIT", left);
-        text->draw(bar.x + bar.w - 8 - Text::width(line), bar.y + 15, line, left ? color::Dim : color::Green);
+        if (const int warm = exit_warmth(); warm >= 0) {
+            // warmer / colder: a word and four segments, lit up to how close
+            static constexpr const char* kWords[] = {"COLD", "WARM", "HOT", "BURNING"};
+            static constexpr SDL_Color kHeat[] = {
+                {80, 150, 255, 255}, {250, 210, 60, 255}, {255, 130, 30, 255}, {255, 50, 40, 255}};
+            const float right = bar.x + bar.w - 8;
+            const float seg_x = right - 4 * 7 + 1;
+            for (int i = 0; i < 4; ++i) {
+                const bool lit = i <= warm && (warm < 3 || (SDL_GetTicks() / 150) % 2 || i < 3);
+                fill({seg_x + static_cast<float>(i) * 7, bar.y + 16, 6, 6},
+                     lit ? kHeat[i] : SDL_Color{25, 35, 70, 255});
+            }
+            std::snprintf(line, sizeof line, "EXIT %s", kWords[warm]);
+            text->draw(seg_x - 6 - Text::width(line), bar.y + 15, line, kHeat[warm]);
+        } else {
+            std::snprintf(line, sizeof line, left ? "MONSTERS %d" : "TO THE EXIT", left);
+            text->draw(bar.x + bar.w - 8 - Text::width(line), bar.y + 15, line, left ? color::Dim : color::Green);
+        }
     } else {
         std::snprintf(line, sizeof line, "ROUND %d", match.round);
         text->draw(bar.x + 8, bar.y + 10, line, color::Dim);

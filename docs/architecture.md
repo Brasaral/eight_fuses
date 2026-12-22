@@ -89,6 +89,11 @@ work unchanged.
   is gone and a living player stands on it. It is dark blue, and shimmers between two blues (a palette swap of sheet
   01's index 33) once every monster is gone. A flame on the open exit lets
   out three bats (`kExitCount`) when the flame goes out.
+- **Exit meter** (`App::exit_warmth`, render only): in co-op, once every
+  monster is beaten and the exit is still under its brick, the top bar shows
+  EXIT COLD / WARM / HOT / BURNING (walking distance from this machine's
+  nearest living player: over 13, up to 13, 7, 3 cells; from anyone standing
+  if they are all down) with four coloured segments. No direction is given.
 - **Time up**: no sudden death; six fast coins (zlaťáky) that pass through
   bricks arrive once ("HURRY UP!").
 - **Match** (`match.cpp`): four stages per world (`kStagesPerWorld`; the fourth
