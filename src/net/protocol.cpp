@@ -76,6 +76,7 @@ void write_settings(Writer& w, const MatchSettings& s) {
     w.u8(static_cast<std::uint8_t>(r.mode));
     w.u8(r.friendly_fire);
     w.i32(r.coop_extra_items);
+    w.u8(r.coop_lives_per_player);
     w.i32(r.speed_percent);
     w.i32(s.team_lives);
     w.u8(s.own_bomb_colors);
@@ -109,6 +110,7 @@ MatchSettings read_settings(Reader& rd) {
     r.mode = rd.u8() == static_cast<std::uint8_t>(GameMode::Coop) ? GameMode::Coop : GameMode::Battle;
     r.friendly_fire = rd.u8() != 0;
     r.coop_extra_items = std::clamp(rd.i32(), 0, 8);
+    r.coop_lives_per_player = rd.u8() != 0;
     r.speed_percent = std::clamp(rd.i32(), 25, 200);
     s.team_lives = std::clamp(rd.i32(), 0, 99);
     s.own_bomb_colors = rd.u8() != 0;

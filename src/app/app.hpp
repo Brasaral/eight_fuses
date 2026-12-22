@@ -23,11 +23,13 @@ namespace md {
 // Match setup choices (battle or co-op). Saved between runs.
 struct MenuModel {
     // In co-op, Wins is the team's lives and TimeUp is friendly fire.
-    enum Row { Mode, Pace, BombColor, Wins, World, ArenaSize, Time, TimeUp, Items, Fire, Bomb, Speed, Kick, Shield, Curse, Start, RowCount };
+    enum Row { Mode, Pace, BombColor, Wins, LivesRule, World, ArenaSize, Time, TimeUp, Items, Fire, Bomb, Speed, Kick, Shield, Curse, Start, RowCount };
 
     bool coop = false;
     int players = 1;  // seats taken (LocalInput): the device that chose the game, then whoever joins
     int lives = 3;  // co-op team lives
+    bool lives_per_player = false;  // co-op: a life per fallen player (else only when all fall)
+    bool shown(int row) const { return row != LivesRule || coop; }  // co-op only rows
     bool friendly_fire = true;
     bool fast = false;  // game speed: NORMAL (the original's pace) or FAST
     bool own_bomb_colors = false;  // BOMB COLOR: all BLACK or each player's OWN

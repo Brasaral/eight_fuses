@@ -25,7 +25,9 @@ void start_round(MatchState& m, const MatchSettings& s) {
 }
 
 // Co-op, after a stage: the team keeps its power-up levels and the lives it
-// found, survivors keep kick, the fallen come back while team lives last.
+// found, survivors keep kick. Who plays on: everyone while anyone survived (a
+// life gone only when the whole team fell), or with lives per player, the
+// fallen come back while team lives last.
 // If the whole team died, the levels and lives found in the stage are lost
 // (the stage is played again from the levels it started with), so dying
 // cannot be used to collect the same power-ups again and again.
@@ -47,12 +49,19 @@ void after_stage(MatchState& m, const MatchSettings& s) {
     }
     m.carry.kicks = kicks;
     std::uint8_t team = m.team & survivors;
-    for (int i = 0; i < kMaxPlayers; ++i) {
-        const auto b = static_cast<std::uint8_t>(1u << i);
-        if ((m.team & b) && !(team & b) && m.lives > 0) {
-            --m.lives;
-            team |= b;
+    if (s.rules.coop_lives_per_player) {
+        for (int i = 0; i < kMaxPlayers; ++i) {
+            const auto b = static_cast<std::uint8_t>(1u << i);
+            if ((m.team & b) && !(team & b) && m.lives > 0) {
+                --m.lives;
+                team |= b;
+            }
         }
+    } else if (team != 0) {
+        team = m.team;  // the fallen come back for free
+    } else if (m.lives > 0) {
+        --m.lives;  // everyone fell: the stage again, all together
+        team = m.team;
     }
     m.team = team;
     if (team == 0 || (cleared && m.stage >= kWorlds * kStagesPerWorld)) {

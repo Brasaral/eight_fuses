@@ -420,7 +420,11 @@ bool team_pick_up(GameState& s, const Rules& r, Item item) {
                 if (p.state == PlayerState::Alive) p.kick = true;
             return true;
         case Item::Life:
-            for (const Player& p : s.players) s.lives_won += p.state != PlayerState::Absent;
+            if (r.coop_lives_per_player) {
+                for (const Player& p : s.players) s.lives_won += p.state != PlayerState::Absent;
+            } else {
+                ++s.lives_won;
+            }
             return true;
         default: return false;
     }

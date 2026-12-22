@@ -178,9 +178,10 @@ TEST_CASE("co-op: breaking the exit brick shows the exit, not an item") {
     CHECK(s.cell(2, 0).item == Item::None);
 }
 
-TEST_CASE("co-op match: team lives bring fallen players back, then game over") {
+TEST_CASE("co-op match, lives per player: team lives bring fallen players back, then game over") {
     MatchSettings ms;
     ms.rules = coop_rules();
+    ms.rules.coop_lives_per_player = true;
     ms.players = 0b11;
     ms.team_lives = 1;
     ms.seed = 3;
@@ -212,6 +213,7 @@ TEST_CASE("co-op match: team lives bring fallen players back, then game over") {
 TEST_CASE("co-op match: a cleared stage moves on; the team keeps its power-ups, survivors their kick") {
     MatchSettings ms;
     ms.rules = coop_rules();
+    ms.rules.coop_lives_per_player = true;
     ms.players = 0b11;
     ms.seed = 4;
     ms.world = 2;
@@ -249,6 +251,7 @@ TEST_CASE("co-op match: a cleared stage moves on; the team keeps its power-ups, 
 TEST_CASE("co-op match: when the whole team dies, what it found in the stage is lost") {
     MatchSettings ms;
     ms.rules = coop_rules();
+    ms.rules.coop_lives_per_player = true;
     ms.players = 0b11;
     ms.team_lives = 4;
     ms.seed = 5;
@@ -276,6 +279,52 @@ TEST_CASE("co-op match: when the whole team dies, what it found in the stage is 
         CHECK(p.bombs == ms.rules.start_bombs + start.bombs);
         CHECK_FALSE(p.kick);
     }
+}
+
+TEST_CASE("co-op match, default lives: one survivor takes the whole team on") {
+    MatchSettings ms;
+    ms.rules = coop_rules();
+    ms.players = 0b111;
+    ms.team_lives = 0;
+    ms.seed = 6;
+    MatchState m = match_start(ms);
+    for (int t = 0; t < kCountdownTicks; ++t) match_step(m, ms, Inputs{});
+    // two fall, player 1 clears the stage alone
+    for (Monster& mo : m.game.monsters) mo = Monster{};
+    m.game.exit_shown = true;
+    m.game.exit = {cell_of(m.game.players[0].x), cell_of(m.game.players[0].y)};
+    m.game.players[1].state = PlayerState::Dead;
+    m.game.players[2].state = PlayerState::Dead;
+    for (int t = 0; t < 1 + kRoundOverTicks; ++t) match_step(m, ms, Inputs{});
+    CHECK(m.phase == MatchPhase::Countdown);
+    CHECK(m.stage == 2);
+    CHECK(m.team == 0b111);  // everyone back, no life spent
+    CHECK(m.lives == 0);
+    for (const Player& p : m.game.players)
+        if (p.state != PlayerState::Absent) CHECK(p.state == PlayerState::Alive);
+}
+
+TEST_CASE("co-op match, default lives: a life goes when all fall; with none left, game over") {
+    MatchSettings ms;
+    ms.rules = coop_rules();
+    ms.players = 0b11;
+    ms.team_lives = 1;
+    ms.seed = 7;
+    MatchState m = match_start(ms);
+    auto all_fall = [&] {
+        for (int t = 0; t < kCountdownTicks; ++t) match_step(m, ms, Inputs{});
+        for (Player& p : m.game.players)
+            if (p.state == PlayerState::Alive) p.state = PlayerState::Dead;
+        for (int t = 0; t < 2 + kRoundOverTicks; ++t) match_step(m, ms, Inputs{});
+    };
+    all_fall();
+    CHECK(m.phase == MatchPhase::Countdown);  // the same stage, both players
+    CHECK(m.stage == 1);
+    CHECK(m.lives == 0);
+    CHECK(m.team == 0b11);
+    all_fall();
+    CHECK(m.phase == MatchPhase::MatchOver);
+    CHECK(m.champion == -1);
 }
 
 TEST_CASE("co-op: game speed slows monsters too") {
@@ -349,7 +398,8 @@ TEST_CASE("co-op: the stage hides its bonus and some extras for the whole team; 
 }
 
 TEST_CASE("co-op: fire, bomb, speed and kick go to the whole team; an extra life to the pool") {
-    const Rules r = coop_rules();
+    Rules r = coop_rules();
+    r.coop_lives_per_player = true;
     GameState s = empty_stage(r, 0b111);
     s.players[2].state = PlayerState::Dead;
     s.players[0].x = cell_center(2);
@@ -373,6 +423,9 @@ TEST_CASE("co-op: fire, bomb, speed and kick go to the whole team; an extra life
     }
     take(Item::Life);
     CHECK(s.lives_won == 3);  // one per player, the fallen one too
+    r.coop_lives_per_player = false;
+    take(Item::Life);
+    CHECK(s.lives_won == 4);  // the default rule: one life
     take(Item::Invuln);       // stays personal
     CHECK(s.players[0].invuln > 0);
     CHECK(s.players[1].invuln == 0);

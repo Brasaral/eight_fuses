@@ -490,10 +490,11 @@ void App::draw_lobby() {
     y += 18;
     if (net->connected()) {
         for (int r = MenuModel::Mode; r < MenuModel::Start; ++r) {
+            if (!host_menu.shown(r)) continue;
             text->draw(40, y, host_menu.row_label(r), r >= MenuModel::Fire ? color::Dim : color::White);
             const std::string v = host_menu.value_text(r);
             text->draw(308 - Text::width(v), y, v, v == "OFF" ? color::Red : v == "ON" ? color::Green : color::White);
-            y += 16;
+            y += host_menu.coop ? 15 : 16;
         }
     }
 

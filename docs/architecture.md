@@ -64,7 +64,8 @@ work unchanged.
   levels and lives found in that stage are lost and the stage is replayed from
   the levels it started with (no farming power-ups by dying). Kick goes to every living
   player, kept into the next stage by those who survive. An extra life
-  (co-op only, `Item::Life`) adds one team life per player. Shield and curse
+  (co-op only, `Item::Life`) adds one team life, or one per player with lives
+  per player (`Rules::coop_lives_per_player`). Shield and curse
   stay personal. Starting at a later world gives the fire, bomb and speed
   bonuses of all stages before it (`stage_floor()`); after that, a missed
   power-up stays missed.
@@ -92,8 +93,11 @@ work unchanged.
   bricks arrive once ("HURRY UP!").
 - **Match** (`match.cpp`): four stages per world (`kStagesPerWorld`; the fourth
   is meant to become the boss), 32 in all, starting at the menu's world. After a stage, the team keeps its power-up levels and the lives it found,
-  survivors their kick; each fallen player returns for one team life; with none left they are out. A team
-  wiped out retries the same stage, without what it found there. Game over when nobody is left, victory
+  survivors their kick. Lives (`Rules::coop_lives_per_player`, menu LIFE LOST):
+  by default (ALL DOWN) one survivor brings the whole team into the next stage
+  and a life goes only when everyone falls; with EACH DEATH each fallen player
+  returns for one team life, and with none left they are out. A team wiped out
+  (with a life to spend) retries the same stage, without what it found there. Game over when nobody is left, victory
   after stage 8-4. Score adds up the monsters' points.
 - Monster names in code come from the sprites; the original's Czech names
   are in `kMonsterKinds`' comments. The user identified every sprite group on

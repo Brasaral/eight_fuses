@@ -63,6 +63,12 @@ struct Rules {
     GameMode mode = GameMode::Battle;
     bool friendly_fire = true;  // co-op: flames hurt players too
     int coop_extra_items = 1;   // co-op: random power-ups hidden per stage besides the stage's bonus
+    // Co-op lives. false (the default): while anyone survives a stage, the whole
+    // team plays the next one; a life is lost only when everyone falls (then
+    // the stage is played again), and with none left the game is over. An
+    // extra-life power-up adds one life. true: each fallen player costs a life
+    // to come back next stage, and an extra life adds one per player.
+    bool coop_lives_per_player = false;
 
     // Game speed: every walking speed (players, monsters, kicked bombs) in
     // percent of the values above. The menu offers NORMAL (75, the original's

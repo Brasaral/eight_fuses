@@ -138,11 +138,22 @@ original, between the brick and its first breaking frame): each stage has its bo
 POWER-UPS adds. They belong to the whole team: fire, bomb and speed raise
 everyone's level for good (even through deaths; but if the whole team dies,
 what it found in that stage is lost and the stage starts over), kick goes to everyone (a
-player who dies loses it), and an extra life adds one team life per player.
+player who dies loses it), and an extra life adds a team life (one per player
+with EACH DEATH, below).
 Starting at a later world gives the fire, bomb and speed of every stage before
-it; after that, what the team misses stays missed. The menu sets the team's shared
-lives (a fallen player comes back next stage for one life), the start world,
-and whether bombs hurt teammates (FRIENDLY FIRE). When the time runs out, extra
+it; after that, what the team misses stays missed.
+
+The menu sets TEAM LIVES (0-9) and when one is LIFE LOST:
+
+- **ALL DOWN** (default): if anyone reaches the end of a stage, the whole team
+  plays the next one, the fallen included, for free. A life goes only when
+  everyone falls; then the stage is played again by everyone. With no lives
+  left, that is game over: with 0 lives, every stage must be survived by
+  someone.
+- **EACH DEATH**: each fallen player costs a life to come back next stage;
+  without lives they sit out until the game ends.
+
+It also sets the start world and whether bombs hurt teammates (FRIENDLY FIRE). When the time runs out, extra
 monsters come. Works locally and over the network; `--coop` selects it from the
 command line.
 

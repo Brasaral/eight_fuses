@@ -21,6 +21,7 @@ const char* MenuModel::row_label(int row) const {
         case Pace: return "GAME SPEED";
         case BombColor: return "BOMB COLOR";
         case Wins: return coop ? "TEAM LIVES" : "WINS TO WIN";
+        case LivesRule: return "LIFE LOST";
         case World: return coop ? "START WORLD" : "WORLD";
         case ArenaSize: return "ARENA";
         case Time: return "TIME LIMIT";
@@ -44,6 +45,7 @@ std::string MenuModel::value_text(int r) const {
         case Pace: return fast ? "FAST" : "NORMAL";
         case BombColor: return own_bomb_colors ? "OWN" : "BLACK";
         case Wins: return std::to_string(coop ? lives : wins);
+        case LivesRule: return lives_per_player ? "EACH DEATH" : "ALL DOWN";
         case World: return world == 0 ? (coop ? "1" : "RANDOM") : std::to_string(world);
         case ArenaSize: {
             if (arena < 0) {
@@ -84,6 +86,7 @@ void MenuModel::change(int d) {
         case Mode: coop = !coop; break;
         case Pace: fast = !fast; break;
         case BombColor: own_bomb_colors = !own_bomb_colors; break;
+        case LivesRule: lives_per_player = !lives_per_player; break;
         case Wins:
             if (coop) {
                 lives = std::clamp(lives + d, 0, 9);
@@ -136,6 +139,7 @@ MatchSettings MenuModel::to_settings(const Rules& base, std::uint64_t seed) cons
     s.own_bomb_colors = own_bomb_colors;
     s.rules.coop_extra_items = items;  // co-op: NONE..HIGH reads as 0..3 random power-ups per stage
     s.team_lives = lives;
+    s.rules.coop_lives_per_player = lives_per_player;
     s.wins_needed = wins;
     s.world = world;
     s.players = static_cast<std::uint8_t>((1u << players) - 1u);
@@ -153,6 +157,7 @@ std::vector<std::uint8_t> MenuModel::lobby_blob() const {
     b.push_back(friendly_fire);
     b.push_back(fast);
     b.push_back(own_bomb_colors);
+    b.push_back(lives_per_player);
     return b;
 }
 
@@ -170,6 +175,7 @@ void MenuModel::apply_lobby_blob(const std::vector<std::uint8_t>& b) {
     friendly_fire = b[8 + enabled.size()] != 0;
     if (b.size() > 9 + enabled.size()) fast = b[9 + enabled.size()] != 0;
     if (b.size() > 10 + enabled.size()) own_bomb_colors = b[10 + enabled.size()] != 0;
+    if (b.size() > 11 + enabled.size()) lives_per_player = b[11 + enabled.size()] != 0;
 }
 
 void MenuModel::load(const std::filesystem::path& file) {
@@ -187,6 +193,7 @@ void MenuModel::load(const std::filesystem::path& file) {
         sudden_death = j.value("sudden_death", sudden_death);
         coop = j.value("coop", coop);
         lives = std::clamp(j.value("lives", lives), 0, 9);
+        lives_per_player = j.value("lives_per_player", lives_per_player);
         friendly_fire = j.value("friendly_fire", friendly_fire);
         fast = j.value("fast", fast);
         own_bomb_colors = j.value("own_bomb_colors", own_bomb_colors);
@@ -205,7 +212,7 @@ void MenuModel::load(const std::filesystem::path& file) {
 void MenuModel::save(const std::filesystem::path& file) const {
     nlohmann::json j = {{"players", players}, {"wins", wins},   {"world", world},
                         {"arena_size", arena},     {"time", time},   {"items", items},     {"sudden_death", sudden_death},
-                        {"coop", coop},       {"lives", lives}, {"friendly_fire", friendly_fire},
+                        {"coop", coop},       {"lives", lives}, {"lives_per_player", lives_per_player}, {"friendly_fire", friendly_fire},
                         {"fast", fast},
                         {"own_bomb_colors", own_bomb_colors},
                         {"address", address},
@@ -235,8 +242,10 @@ void App::menu_tick() {
         back();
         return;
     }
-    if (act & in::Up) menu.row = wrap(menu.row - 1, MenuModel::RowCount);
-    if (act & in::Down) menu.row = wrap(menu.row + 1, MenuModel::RowCount);
+    for (const int d : {-1, 1})
+        if (act & (d < 0 ? in::Up : in::Down))
+            do menu.row = wrap(menu.row + d, MenuModel::RowCount);
+            while (!menu.shown(menu.row));
     if (act & in::Left) menu.change(-1);
     if (act & in::Right) menu.change(+1);
     // a gamepad's Start begins from any row; Enter (Start and confirm) confirms like a bomb key
@@ -248,7 +257,7 @@ void App::menu_tick() {
             return;
         }
         if (menu.row >= MenuModel::Fire || menu.row == MenuModel::Mode || menu.row == MenuModel::TimeUp ||
-            menu.row == MenuModel::Pace || menu.row == MenuModel::BombColor) {
+            menu.row == MenuModel::Pace || menu.row == MenuModel::BombColor || menu.row == MenuModel::LivesRule) {
             menu.change(1);
         } else {
             menu.row = MenuModel::Start;
@@ -273,10 +282,12 @@ void App::draw_menu() {
 
     // settings
     fill({24, 44, 300, 290}, {34, 44, 84, 255});
-    for (int r = 0; r < MenuModel::RowCount; ++r) {
-        const float y = 52.0f + static_cast<float>(r) * 16.0f + (r == MenuModel::Start ? 6.0f : 0.0f);
+    const float step = menu.coop ? 15.0f : 16.0f;  // co-op has one row more
+    for (int r = 0, line = 0; r < MenuModel::RowCount; ++r) {
+        if (!menu.shown(r)) continue;
+        const float y = 52.0f + static_cast<float>(line++) * step + (r == MenuModel::Start ? 6.0f : 0.0f);
         const bool sel = r == menu.row;
-        if (sel) fill({28, y - 4, 292, 16}, {60, 80, 140, 255});
+        if (sel) fill({28, y - 4, 292, step}, {60, 80, 140, 255});
         const SDL_Color lc = sel ? color::Yellow : (r >= MenuModel::Fire && r < MenuModel::Start ? color::Dim : color::White);
         text->draw(40, y, menu.row_label(r), lc);
         if (r == MenuModel::Start) continue;
