@@ -49,10 +49,10 @@ std::string MenuModel::value_text(int r) const {
         case World: return world == 0 ? (coop ? "1" : "RANDOM") : std::to_string(world);
         case ArenaSize: {
             if (arena < 0) {
-                const char* name = arena == -2 ? "AUTO LARGE" : "AUTO";
+                const char* name = arena == -2 ? "AUTO LARGE" : arena == -3 ? "AUTO NOSCROLL" : "AUTO";
                 // battle: the size for the players here (a network game may have more)
                 if (coop) return name;
-                const ArenaParams p = sized_for({}, kRoomPerPlayer * players, arena == -2);
+                const ArenaParams p = sized_for({}, kRoomPerPlayer * players, arena == -2, arena == -3);
                 std::snprintf(buf, sizeof buf, "%s %dx%d", name, p.w, p.h);
                 return buf;
             }
@@ -96,7 +96,13 @@ void MenuModel::change(int d) {
             }
             break;
         case World: world = wrap(world + d, 9); break;  // 0 = random, 1..8
-        case ArenaSize: arena = std::clamp(arena + d, -2, static_cast<int>(kArenaSizes.size()) - 1); break;
+        case ArenaSize: {
+            // shown in order: AUTO NOSCROLL, AUTO, AUTO LARGE, then the sizes
+            auto pos = [](int a) { return a == -3 ? 0 : a == -1 ? 1 : a == -2 ? 2 : a + 3; };
+            const int p = std::clamp(pos(arena) + d, 0, static_cast<int>(kArenaSizes.size()) + 2);
+            arena = p == 0 ? -3 : p == 1 ? -1 : p == 2 ? -2 : p - 3;
+            break;
+        }
         case Time: time = std::clamp(time + d, 0, static_cast<int>(kTimes.size()) - 1); break;
         case TimeUp:
             if (coop) {
@@ -124,6 +130,7 @@ MatchSettings MenuModel::to_settings(const Rules& base, std::uint64_t seed) cons
     s.rules.arena.h = h;
     s.rules.arena.auto_size = arena < 0;
     s.rules.arena.auto_large = arena == -2;
+    s.rules.arena.auto_fit = arena == -3;
     s.rules.arena = sanitize(s.rules.arena);
     s.rules.time_limit_ticks = kTimes[static_cast<std::size_t>(time)] * kTicksPerSecond;
     s.rules.sudden_death = sudden_death;
@@ -151,7 +158,7 @@ MatchSettings MenuModel::to_settings(const Rules& base, std::uint64_t seed) cons
 
 std::vector<std::uint8_t> MenuModel::lobby_blob() const {
     std::vector<std::uint8_t> b{static_cast<std::uint8_t>(wins),  static_cast<std::uint8_t>(world),
-                                static_cast<std::uint8_t>(arena + 2), static_cast<std::uint8_t>(time),
+                                static_cast<std::uint8_t>(arena + 3), static_cast<std::uint8_t>(time),
                                 static_cast<std::uint8_t>(sudden_death), static_cast<std::uint8_t>(items)};
     for (bool e : enabled) b.push_back(e);
     b.push_back(coop);
@@ -167,7 +174,7 @@ void MenuModel::apply_lobby_blob(const std::vector<std::uint8_t>& b) {
     if (b.size() < 9 + enabled.size()) return;
     wins = std::clamp<int>(b[0], 1, 9);
     world = std::clamp<int>(b[1], 0, 8);
-    arena = std::clamp<int>(b[2] - 2, -2, static_cast<int>(kArenaSizes.size()) - 1);
+    arena = std::clamp<int>(b[2] - 3, -3, static_cast<int>(kArenaSizes.size()) - 1);
     time = std::clamp<int>(b[3], 0, static_cast<int>(kTimes.size()) - 1);
     sudden_death = b[4] != 0;
     items = std::clamp<int>(b[5], 0, static_cast<int>(kItemFrequencies.size()) - 1);
@@ -189,7 +196,7 @@ void MenuModel::load(const std::filesystem::path& file) {
         wins = std::clamp(j.value("wins", wins), 1, 9);
         world = std::clamp(j.value("world", world), 0, 8);
         // "arena_size" (-1 = AUTO) replaced "arena", so older settings start on AUTO
-        arena = std::clamp(j.value("arena_size", arena), -2, static_cast<int>(kArenaSizes.size()) - 1);
+        arena = std::clamp(j.value("arena_size", arena), -3, static_cast<int>(kArenaSizes.size()) - 1);
         time = std::clamp(j.value("time", time), 0, static_cast<int>(kTimes.size()) - 1);
         items = std::clamp(j.value("items", items), 0, static_cast<int>(kItemFrequencies.size()) - 1);
         sudden_death = j.value("sudden_death", sudden_death);

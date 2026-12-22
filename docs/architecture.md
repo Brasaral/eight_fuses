@@ -297,9 +297,9 @@ Sent to every peer with the match setup; defaults in `data/rules.json`
 (`match` section).
 
 - Arena size (playfield width x height, odd numbers, up to 51x25), AUTO
-  LARGE (`ArenaParams::auto_large`: like AUTO with twice the room,
-  `kLargeRoomPercent`, and the scrolling sizes allowed; AUTO itself stays
-  within the sizes that fit the screen), or AUTO
+  NOSCROLL (`ArenaParams::auto_fit`: like AUTO but only the sizes that fit
+  the screen), AUTO LARGE (`ArenaParams::auto_large`: like AUTO with twice
+  the room, `kLargeRoomPercent`), or AUTO
   (`ArenaParams::auto_size`, the default): the core picks the smallest of
   `kArenaSizes` with enough open cells (`sized_for`): in battle 40 per player
   (`kRoomPerPlayer`); in co-op 32 per player (`kCoopRoomPerPlayer`) and 10 per

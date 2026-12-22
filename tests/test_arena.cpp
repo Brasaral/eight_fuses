@@ -65,7 +65,11 @@ TEST_CASE("arena: automatic size is the smallest offered size with enough room")
     CHECK((p.w == 13 && p.h == 11));
     p = sized_for({}, 114);
     CHECK((p.w == 15 && p.h == 11));
-    p = sized_for({}, 100000);  // AUTO: never larger than the screen
+    p = sized_for({}, 100000);  // AUTO: as large as needed
+    CHECK((p.w == kMaxArenaW && p.h == kMaxArenaH));
+    p = sized_for({}, 100000, false, true);  // AUTO NOSCROLL: never larger than the screen
+    CHECK((p.w == 25 && p.h == 17));
+    p = sized_for({}, 100000, true, true);
     CHECK((p.w == 25 && p.h == 17));
     p = sized_for({}, 100000, true);  // AUTO LARGE: up to the largest
     CHECK((p.w == kMaxArenaW && p.h == kMaxArenaH));

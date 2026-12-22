@@ -831,12 +831,13 @@ TEST_CASE("co-op boss: a fluffy being born kills and can be killed") {
 }
 
 TEST_CASE("co-op: every stage's monsters start at least 8 cells from every player") {
-    // AUTO up to 4 players; AUTO LARGE for any team (on AUTO, 7-3 with 8
-    // players fills the screen-sized arena and one comes a cell closer)
-    for (int n : {1, 2, 4, 8}) {
+    // AUTO and AUTO LARGE for any team (on AUTO NOSCROLL, 7-3 with 8 players
+    // fills the screen-sized arena and one monster comes a cell closer)
+    for (int n : {1, 2, 4, 8})
+    for (bool large : {false, true}) {
     Rules r = coop_rules();
     r.arena.auto_size = true;
-    r.arena.auto_large = n > 4;
+    r.arena.auto_large = large;
     for (int world = 1; world <= kWorlds; ++world)
         for (int stage = 1; stage <= kStagesPerWorld; ++stage) {
                 const GameState s =

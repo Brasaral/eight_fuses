@@ -45,6 +45,7 @@ TEST_CASE("protocol: match settings round-trip") {
     s.own_bomb_colors = true;
     s.rules.arena.auto_size = true;
     s.rules.arena.auto_large = true;
+    s.rules.arena.auto_fit = true;
     s.team_lives = 7;
     s.rules.coop_extra_items = 3;
     s.rules.coop_lives_per_player = true;
