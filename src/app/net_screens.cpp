@@ -145,7 +145,7 @@ void App::title_tick() {
         }
         return;
     }
-    const Input act = nav(input->poll_menu(false));  // letter keys type the address
+    const Input act = nav(input->poll_menu(title.row != TitleModel::Address));  // letters type the address
     if (title.keypad) {
         keypad_tick(act);
         return;
@@ -187,10 +187,23 @@ void App::title_tick() {
         case TitleModel::Update:
             if (updater && updater->state() != Updater::State::Working) updater->install();
             break;
-        case TitleModel::Local: open_join(After::Local); break;
-        case TitleModel::Host: open_join(After::Host); break;
-        case TitleModel::Find: open_join(After::Find); break;
-        case TitleModel::Join: open_join(After::JoinAddress); break;
+        case TitleModel::Local:
+            seat_first();
+            status.clear();
+            mode = Mode::Menu;
+            break;
+        case TitleModel::Host:
+            seat_first();
+            if (!host_game()) mode = Mode::Title;  // status says why
+            break;
+        case TitleModel::Find:
+            seat_first();
+            open_browser();
+            break;
+        case TitleModel::Join:
+            seat_first();
+            if (!join_game(menu.address)) mode = Mode::Title;
+            break;
         case TitleModel::SoundTest:
             mode = Mode::SoundTest;
             menu_prev = 0xff;
@@ -421,8 +434,44 @@ void App::draw_browse() {
 // ---------------------------------------------------------------- client lobby
 
 void App::lobby_tick() {
-    const Input act = nav(input->poll_menu());
+    const Input act = nav(input->poll_menu(true, true));
+    seat_tick();
     if (act & btn::Back) back();
+}
+
+// ---------------------------------------------------------------- local players
+
+void App::seat_first() {
+    input->seat_only(input->last_menu_source());
+    menu.players = std::max(input->players(), 1);
+    // buttons down now (the one that chose) count once released
+    join_held.clear();
+    for (const auto& d : input->devices())
+        if (input->join_pressed(d) || input->leave_pressed(d)) join_held.push_back(d);
+}
+
+// Any other keyboard layout or gamepad joins with its bomb button and leaves
+// with its leave button; player 1 stays (Back leaves the screen instead).
+void App::seat_tick() {
+    std::vector<LocalInput::Source> held;
+    for (const auto& d : input->devices()) {
+        const bool j = input->join_pressed(d), l = input->leave_pressed(d);
+        if (!j && !l) continue;
+        held.push_back(d);
+        if (std::find(join_held.begin(), join_held.end(), d) != join_held.end()) continue;  // same press
+        const int seat = input->seat_of(d);
+        if (j && seat < 0) {
+            if (input->join(d) >= 0) {
+                if (sound) sound->effect("pickup");
+                menu_prev = 0xff;  // its bomb press is not also a menu confirm
+            }
+        } else if (l && seat > 0) {
+            input->leave(seat);
+        }
+    }
+    join_held = std::move(held);
+    menu.players = std::max(input->players(), 1);
+    if (net) net->set_local_players(menu.players);
 }
 
 void App::draw_lobby() {
@@ -434,7 +483,7 @@ void App::draw_lobby() {
     float y = 54;
     fill({28, y - 5, 292, 18}, {60, 80, 140, 255});
     text->draw(40, y, "PLAYERS HERE", color::Yellow);
-    std::snprintf(line, sizeof line, "%d", menu.players);
+    std::snprintf(line, sizeof line, "%d", input->players());
     text->draw(308 - Text::width(line), y, line, color::Yellow);
     y += 26;
     text->draw(40, y, "HOST SETTINGS", color::Dim);
@@ -451,7 +500,7 @@ void App::draw_lobby() {
     draw_slots(340, 44, 276, 290);
 
     if (net->connected()) {
-        std::snprintf(line, sizeof line, "WAITING FOR THE HOST TO START   PING %d MS   B / ESC LEAVES", net->ping_ms());
+        std::snprintf(line, sizeof line, "WAITING FOR THE HOST TO START   PING %d MS   B / ESC LEAVES THE GAME", net->ping_ms());
     } else {
         std::snprintf(line, sizeof line, "CONNECTING TO %s ...", menu.address.c_str());
     }
@@ -472,7 +521,7 @@ void App::draw_slots(float x, float y, float w, float h) {
         owner = net->lobby_slots();
         self = net->self();
     } else {
-        for (int s = 0; s < menu.players; ++s) owner[static_cast<std::size_t>(s)] = 0;
+        for (int s = 0; s < input->players(); ++s) owner[static_cast<std::size_t>(s)] = 0;
     }
     int local = 0;
     char line[32];
@@ -484,7 +533,12 @@ void App::draw_slots(float x, float y, float w, float h) {
         std::snprintf(line, sizeof line, "P%d", s + 1);
         text->draw(x + 44, ry + 2, line, on ? color::Yellow : color::Dim);
         text->draw(x + 76, ry + 2, player_names[static_cast<std::size_t>(s)], on ? color::White : color::Dim);
-        if (!on) continue;
+        if (!on) {
+            const bool first_free = s == 0 || owner[static_cast<std::size_t>(s - 1)] != net::kNoOwner;
+            if (first_free && (SDL_GetTicks() / 500) % 2)
+                text->draw(x + 44, ry + 13, "PRESS BOMB TO JOIN", color::Green);
+            continue;
+        }
         if (o == self) {
             const auto& src = input->source(local++);
             const bool none = src.kind == LocalInput::Source::Kind::None;

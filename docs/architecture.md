@@ -319,6 +319,19 @@ Sent to every peer with the match setup; defaults in `data/rules.json`
   account. Signing SHA256SUMS with a key whose public half is built into the
   game would also cover a compromised account.
 
+## Local players (src/input)
+
+- Menus read W A S D, the arrows and every gamepad (I J K L and the numpad only
+  play); `LocalInput` remembers which of them acted last.
+- Picking a game on the title screen seats that device alone as player 1
+  (`seat_only`); there is no separate join screen. On the setup screen and in
+  the network lobby any other device joins with its bomb button and leaves
+  with its leave button (`App::seat_tick`); a guest's count goes to the host
+  as it changes (`Session::set_local_players`). There, only seated devices
+  steer the menu, and only player 1's gamepad B is Back.
+- A joining press is not also a menu confirm (`menu_prev` is reset).
+- Seats are not remembered between runs: whoever picks the game is player 1.
+
 ## Releases and updates
 
 - **Repository:** github.com/Brasaral/eight_fuses. Code only: `.gitignore`
@@ -344,7 +357,7 @@ Sent to every peer with the match setup; defaults in `data/rules.json`
   place and shows why.
 - **Steam Deck:** the Linux file, added to Steam as a non-Steam game. Steam sets
   `SteamDeck=1`, which makes the game start full screen. Everything can be
-  driven by the Deck's controls (see Input).
+  driven by the Deck's controls (see Local players).
 
 ## Future ideas
 

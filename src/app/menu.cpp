@@ -191,7 +191,6 @@ void MenuModel::load(const std::filesystem::path& file) {
         fast = j.value("fast", fast);
         own_bomb_colors = j.value("own_bomb_colors", own_bomb_colors);
         address = j.value("address", address);
-        if (j.contains("seats")) seats = j["seats"].get<std::vector<std::string>>();
         music_volume = std::clamp(j.value("music_volume", music_volume), 0, 10);
         effects_volume = std::clamp(j.value("effects_volume", effects_volume), 0, 10);
         if (j.contains("enabled")) {
@@ -210,7 +209,6 @@ void MenuModel::save(const std::filesystem::path& file) const {
                         {"fast", fast},
                         {"own_bomb_colors", own_bomb_colors},
                         {"address", address},
-                        {"seats", seats},
                         {"music_volume", music_volume},
                         {"effects_volume", effects_volume},
                         {"enabled", std::vector<bool>(enabled.begin(), enabled.end())}};
@@ -231,7 +229,8 @@ Input App::nav(Input any) {
 }
 
 void App::menu_tick() {
-    const Input act = nav(input->poll_menu());
+    const Input act = nav(input->poll_menu(true, true));
+    seat_tick();
     if (act & btn::Back) {
         back();
         return;
@@ -296,7 +295,7 @@ void App::draw_menu() {
         std::snprintf(line, sizeof line, "HOSTING ON PORT %u   START BEGINS   BACK CLOSES THE GAME", port);
         text->draw_centered(kScreenW / 2.0f, 342, line, color::Dim);
     } else {
-        text->draw_centered(kScreenW / 2.0f, 342, "UP/DOWN SELECT   LEFT/RIGHT CHANGE   START BEGINS   BACK: PLAYERS",
+        text->draw_centered(kScreenW / 2.0f, 342, "UP/DOWN SELECT   LEFT/RIGHT CHANGE   START BEGINS   B / ESC BACK",
                             color::Dim);
     }
 }

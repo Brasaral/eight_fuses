@@ -124,27 +124,9 @@ void LocalInput::seat_default(int n) {
     seats_.resize(static_cast<std::size_t>(std::clamp(std::min(n, static_cast<int>(seats_.size())), 0, kMaxPlayers)));
 }
 
-std::vector<std::string> LocalInput::save_seats() const {
-    std::vector<std::string> out;
-    for (const Source& s : seats_)
-        out.push_back(s.kind == Source::Kind::Keyboard ? "k" + std::to_string(s.keyboard) : "pad");
-    return out;
-}
-
-void LocalInput::restore_seats(const std::vector<std::string>& saved) {
+void LocalInput::seat_only(const Source& s) {
     seats_.clear();
-    std::size_t next_pad = 0;
-    for (const std::string& v : saved) {
-        if (players() >= kMaxPlayers) break;
-        if (v.size() == 2 && v[0] == 'k' && v[1] >= '0' && v[1] <= '3') {
-            const Source s{Source::Kind::Keyboard, v[1] - '0', 0};
-            if (seat_of(s) < 0) seats_.push_back(s);
-        } else if (v == "pad") {
-            // no pad (yet) for it: a vacant seat that the next pad to join or connect takes
-            const SDL_JoystickID id = next_pad < pads_.size() ? SDL_GetGamepadID(pads_[next_pad++]) : 0;
-            seats_.push_back({Source::Kind::Gamepad, 0, id});
-        }
-    }
+    if (s.kind != Source::Kind::None) seats_.push_back(s);
 }
 
 // ---------------------------------------------------------------- devices
@@ -210,22 +192,34 @@ Inputs LocalInput::poll() const {
     return out;
 }
 
-Input LocalInput::poll_menu(bool letters) const {
+Input LocalInput::poll_menu(bool letters, bool seated_only) {
     Input any = 0;
-    for (int k = 0; k < 4; ++k)
-        if (letters || k == 1) any |= read_game({Source::Kind::Keyboard, k, 0});
+    bool confirmed = false;  // the last device is the one confirming, if any
+    auto take = [&](const Source& s, Input v) {
+        if (!v) return;
+        any |= v;
+        if (!confirmed) last_menu_ = s;
+        confirmed = confirmed || (v & in::Bomb);
+    };
+    for (int k = letters ? 0 : 1; k < 2; ++k) {  // W A S D and the arrows
+        const Source s{Source::Kind::Keyboard, k, 0};
+        if (!seated_only || seat_of(s) >= 0) take(s, read_game(s));
+    }
+    for (SDL_Gamepad* g : pads_) {
+        const Source s{Source::Kind::Gamepad, 0, SDL_GetGamepadID(g)};
+        const int seat = seat_of(s);
+        if (seated_only && seat < 0) continue;
+        // a pad's B is Back in menus, not confirm
+        Input v = read_game(s) & ~in::Bomb;
+        if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_SOUTH)) v |= in::Bomb;
+        const bool b = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_EAST) || SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK);
+        if (b && (!seated_only || seat == 0)) v |= btn::Back;
+        if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)) v |= btn::Start;
+        take(s, static_cast<Input>(v));
+    }
     const bool* k = keys();
     if (k[SDL_SCANCODE_ESCAPE]) any |= btn::Back;
     if (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_KP_ENTER]) any |= btn::Start | in::Bomb;
-    for (SDL_Gamepad* g : pads_) {
-        // a pad's B is Back in menus, not confirm
-        Input v = read_game({Source::Kind::Gamepad, 0, SDL_GetGamepadID(g)}) & ~in::Bomb;
-        if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_SOUTH)) v |= in::Bomb;
-        if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_EAST) || SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK))
-            v |= btn::Back;
-        if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)) v |= btn::Start;
-        any |= static_cast<Input>(v);
-    }
     return any;
 }
 

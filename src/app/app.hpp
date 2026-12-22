@@ -26,8 +26,7 @@ struct MenuModel {
     enum Row { Mode, Pace, BombColor, Wins, World, ArenaSize, Time, TimeUp, Items, Fire, Bomb, Speed, Kick, Shield, Curse, Start, RowCount };
 
     bool coop = false;
-    int players = 2;  // seats taken on the join screen (LocalInput)
-    std::vector<std::string> seats;  // which device sat where, remembered (LocalInput::save_seats)
+    int players = 1;  // seats taken (LocalInput): the device that chose the game, then whoever joins
     int lives = 3;  // co-op team lives
     bool friendly_fire = true;
     bool fast = false;  // game speed: NORMAL (the original's pace) or FAST
@@ -91,10 +90,7 @@ public:
         Match,
         SoundTest,
         Browse,  // games found on the local network
-        Join,    // players take their seats: press bomb to join
     };
-    // Where the join screen leads.
-    enum class After { Local, Host, Find, JoinAddress };
 
     SDL_Window* window = nullptr;
     SDL_Renderer* ren = nullptr;
@@ -119,13 +115,11 @@ public:
     int start_stage = 1;                       // --stage: co-op stage within the world, for testing
     DemoBots bots;
     bool quit = false;
-    After after_join = After::Local;
     bool paused = false;  // the pause menu is open over the match
     int pause_row = 0;
     bool pause_prev = false;   // pause button down last tick
     bool swallow_bomb = false;  // after the pause menu: bomb buttons count once released
-    std::vector<LocalInput::Source> join_held;  // join screen: devices whose join/leave was down
-    int join_notice = 0;        // join screen: ticks to show "join first"
+    std::vector<LocalInput::Source> join_held;  // setup / lobby: devices whose join/leave was down
     Inputs local_inputs();      // this machine's players, with the pause rules applied
 
     // ---- network ----
@@ -142,7 +136,7 @@ public:
     bool host_game();                        // false: see status
     bool join_game(const std::string& addr);  // "host" or "host:port"
     void open_browser();                     // the LAN game list
-    void open_join(After next);              // the join screen, then `next`
+    void seat_first();                       // the device that chose on the title screen is player 1
     void tick();                             // one 60 Hz step of whatever is on screen
     void draw();
     void key(SDL_Keycode k);
@@ -170,9 +164,7 @@ private:
     void sound_test_tick();
     void draw_sound_test();
 
-    void join_tick();
-    void draw_join();
-    void leave_join();  // continue past the join screen
+    void seat_tick();   // setup / lobby: other local players join and leave
     void back();        // Back button / Esc on the current screen
     void pause_tick(Input act);
     void draw_pause();

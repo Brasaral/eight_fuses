@@ -4,7 +4,7 @@
 //                  [--host | --join ADDRESS[:PORT]] [--port N] [--delay TICKS]
 //                  [--autostart PLAYERS] [--exit-after TICK]
 //                  [--fullscreen] [--no-update] [--version]
-//                  [--sound-test] [--browse] [--screenshot FILE.bmp [--ticks N] [--menu | --title | --join-screen] [--press TICK:KEY:TICKS,...]]
+//                  [--sound-test] [--browse] [--screenshot FILE.bmp [--ticks N] [--menu | --title] [--press TICK:KEY:TICKS,...]]
 // Keys:  Esc back / quit · F11 fullscreen
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -40,7 +40,6 @@ struct Options {
     int ticks = 0;
     bool menu = false;   // screenshot the setup menu instead of a match
     bool title = false;  // screenshot the title screen
-    bool join_screen = false;
     std::string press;  // screenshot runs: scripted key presses "tick:key:ticks,..." (SDL key names)
     bool sound_test = false;
     bool browse = false;
@@ -81,7 +80,6 @@ Options parse_args(int argc, char** argv) {
         else if (a == "--screenshot") o.screenshot = next();
         else if (a == "--ticks") o.ticks = std::stoi(next());
         else if (a == "--menu") o.menu = true;
-        else if (a == "--join-screen") o.join_screen = true;
         else if (a == "--press") o.press = next();
         else if (a == "--title") o.title = true;
         else if (a == "--sound-test") o.sound_test = true;
@@ -259,15 +257,12 @@ int main(int argc, char** argv) {
             pal[33] = {0, 142, 255};
             app.tex->add_palette("exit_1", pal);
         }
-        // Seats: remembered from last time, or filled in for testing (--players,
+        // Seats filled in for testing (--players,
         // --demo, screenshots, --host/--join), gamepads first.
         if (opt.players || opt.demo || opt.screenshot || opt.host || opt.join) {
             app.input->seat_default(app.menu.players);
             if (!opt.demo) app.menu.players = std::max(app.input->players(), 1);
-        } else {
-            app.input->restore_seats(app.menu.seats);
-            app.menu.players = std::max(app.input->players(), 1);
-        }
+        }  // otherwise the device that picks a game on the title screen is player 1
         // release builds look for a newer version (not in test and network runs)
         if (!opt.no_update && !opt.screenshot && !opt.demo && !opt.host && !opt.join && !opt.autostart) {
             Updater::clean_up();
@@ -283,13 +278,11 @@ int main(int argc, char** argv) {
             if (!app.join_game(*opt.join)) throw std::runtime_error("cannot join: " + app.status_text());
         } else if (opt.menu) {
             app.mode = App::Mode::Menu;
-        } else if (opt.join_screen) {
-            app.open_join(App::After::Local);
         } else if (opt.sound_test) {
             app.mode = App::Mode::SoundTest;
         } else if (opt.browse) {
             app.open_browser();
-        } else if (opt.demo || (opt.screenshot && !opt.title && !opt.join_screen)) {
+        } else if (opt.demo || (opt.screenshot && !opt.title)) {
             app.start_match(1);
         }
 

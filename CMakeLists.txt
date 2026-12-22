@@ -178,7 +178,6 @@ target_compile_options(eightfuses_audio PRIVATE ${EIGHTFUSES_WARNINGS})
 add_executable(eightfuses
   src/app/main.cpp
   src/app/app.cpp
-  src/app/join_screen.cpp
   src/app/menu.cpp
   src/app/net_screens.cpp
   src/app/sound.cpp

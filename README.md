@@ -42,7 +42,7 @@ skips the check; builds made from source never update themselves.
 4. Back in Game Mode, start it from the library (Non-Steam). It runs full
    screen there (F11 toggles elsewhere; `--fullscreen` forces it).
 
-The Deck's controls are a gamepad: press A on WHO PLAYS? to join, B goes back,
+The Deck's controls are a gamepad: A chooses (and makes the Deck player 1), B goes back,
 Start pauses, and the address for network games is typed on an on-screen
 keypad. More gamepads can join over Bluetooth or USB. Updates work as above
 (Game Mode included).
@@ -108,21 +108,23 @@ The game opens on the title screen: local game, host a network game, or join
 one (type the host's address, `host` or `host:port`, or with a gamepad press A
 on ADDRESS for an on-screen keypad).
 
-Next comes **WHO PLAYS?**: every keyboard layout and every gamepad takes a
-player by pressing its bomb button (a gamepad's A) and gives it up with its
-leave button (a gamepad's B). Players are numbered in the order they joined.
-Start (or Enter) moves on. The seats are remembered for next time; a gamepad
-seat waits for a pad if it is not plugged in, and a pad unplugged mid-match
-gets its player back when it returns.
+Menus are driven by W A S D (Space confirms), the arrows (Enter or Right Ctrl
+confirms) or any gamepad (A confirms). Whichever of them picks the game on the
+title screen plays as player 1. Everyone else at the same machine joins on the
+setup screen (or, joining a network game, in the lobby) by pressing their bomb
+button, and leaves with their leave button (see Controls); players are
+numbered in the order they joined. A pad unplugged mid-match gets its player
+back when it returns.
 
 The setup menu picks the game (BATTLE or CO-OP) and sets game speed
 (NORMAL is the original's pace, FAST a third quicker, monsters included), bomb
 colour (all BLACK as in the original, or each player's OWN colour), wins needed,
 world (or random), arena size (AUTO picks it from the players and, in co-op,
 each stage's monsters), time limit and what happens at time up (sudden
-death or draw), power-up frequency and which power-ups are on. Any keyboard
-layout or gamepad can drive it; choices are remembered. Start begins the
-match, Back (a gamepad's B, or Esc) returns to WHO PLAYS?.
+death or draw), power-up frequency and which power-ups are on. Every player
+who joined can drive it; choices are remembered. START BATTLE / START CO-OP (or
+a gamepad's Start, from any row) begins the match, Back (player 1's B, or Esc)
+returns to the title screen.
 
 During a match, Esc or a gamepad's Start opens the pause menu (CONTINUE, or
 quit the match). A local match stands still meanwhile; a network one runs on.
@@ -174,7 +176,8 @@ simulation code changes; the version number comes from `CMakeLists.txt`.
   the local network; pick one and press Enter.
 - **Join by address** (internet, or when the search finds nothing): title
   screen > ADDRESS, type the host's address, JOIN BY ADDRESS.
-- How many players sit at each machine comes from its WHO PLAYS? screen.
+- How many players sit at each machine: whoever joined there (the one who
+  chose the game, plus the others who pressed their bomb button).
 - A guest leaving mid-match leaves their bombers standing idle; the host
   leaving ends the game.
 
@@ -182,22 +185,21 @@ Options: `--game-files PATH`, `--fullscreen`, `--no-update`, `--version`, `--pla
 `--demo` (random bots, skips the menu), `--host`, `--join ADDRESS[:PORT]`,
 `--port N`, `--delay TICKS` (input delay, default 2), `--browse` (open the LAN
 game list). `--players N` also seats N devices (gamepads first, then keyboard
-layouts) instead of the remembered seats. For screenshot runs, `--press
-"TICK:KEY:TICKS,..."` holds keys (SDL key names) at the given ticks, and
-`--join-screen` opens WHO PLAYS?.
+layouts). For screenshot runs, `--press "TICK:KEY:TICKS,..."` holds keys (SDL
+key names) at the given ticks.
 
 Controls (four layouts can share one keyboard):
 
-| Device | Move | Bomb (joins) | Leaves |
-|---|---|---|---|
-| K1 | W A S D | Space / Left Ctrl | Q |
-| K2 | Arrow keys | Right Ctrl / Enter | Right Shift |
-| K3 | I J K L | O | U |
-| K4 | Numpad 8 4 5 6 | Numpad 0 | Numpad Enter |
-| Gamepad | D-pad / left stick | A / B | B |
+| Device | Move | Bomb | Joins | Leaves | Menus |
+|---|---|---|---|---|---|
+| K1 | W A S D | Space / Left Ctrl | Space | Q | yes |
+| K2 | Arrow keys | Right Ctrl / Enter | Right Ctrl | Right Shift | yes |
+| K3 | I J K L | O | O | U | no |
+| K4 | Numpad 8 4 5 6 | Numpad 0 | Numpad 0 | Numpad Enter | no |
+| Gamepad | D-pad / left stick | A / B | A | B | yes |
 
-Menus take any device: directions, A / a bomb key confirms, B / Esc goes back,
-Start / Enter starts.
+Player 1 does not leave (their Back goes to the title screen instead). In
+menus Esc is Back and Enter confirms for everyone.
 
 A match: countdown, round, round result, scoreboard (any bomb button continues),
 until someone reaches the needed wins, then the champion screen.

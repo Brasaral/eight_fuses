@@ -30,7 +30,6 @@ void App::update_sound() {
         case Mode::Menu:
         case Mode::Lobby:
         case Mode::Browse:
-        case Mode::Join: sound->cue(Cue::Title); break;
         case Mode::SoundTest: break;
         case Mode::Match: {
             Cue c = Cue::Battle;

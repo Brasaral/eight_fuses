@@ -55,7 +55,6 @@ void App::tick() {
         case Mode::Lobby: lobby_tick(); break;
         case Mode::SoundTest: sound_test_tick(); break;
         case Mode::Browse: browse_tick(); break;
-        case Mode::Join: join_tick(); break;
         case Mode::Match: {
             const bool pause_now = input->pause_pressed();
             const bool pause_edge = pause_now && !pause_prev;
@@ -132,10 +131,9 @@ void App::back() {
                 quit = true;
             }
             break;
-        case Mode::Join: mode = Mode::Title; break;
         case Mode::Menu:
             net.reset();  // hosting: closes the game
-            open_join(After::Local);
+            mode = Mode::Title;
             break;
         case Mode::Lobby: back_to_title({}); break;
         case Mode::Browse:
@@ -221,7 +219,6 @@ void App::draw() {
         case Mode::Lobby: draw_lobby(); break;
         case Mode::SoundTest: draw_sound_test(); break;
         case Mode::Browse: draw_browse(); break;
-        case Mode::Join: draw_join(); break;
         case Mode::Match: {
             draw_match();
             if (paused) draw_pause();
