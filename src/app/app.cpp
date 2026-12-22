@@ -38,6 +38,46 @@ void App::start_match(std::uint64_t seed) {
     stall_ticks = 0;
 }
 
+void App::update_camera() {
+    const GameState& g = match.game;
+    if (!scrolls_x(g.arena.w) && !scrolls_y(g.arena.h)) return;
+    std::vector<int> mine;  // this machine's slots
+    if (net) {
+        mine = net->local_slots();
+    } else {
+        for (int i = 0; i < kMaxPlayers; ++i)
+            if (settings.players & (1u << i)) mine.push_back(i);
+    }
+    float lo_x = 1e9f, hi_x = -1e9f, lo_y = 1e9f, hi_y = -1e9f;
+    for (int i : mine) {
+        const Player& p = g.players[static_cast<std::size_t>(i)];
+        if (p.state != PlayerState::Alive) continue;
+        const float x = static_cast<float>(p.x) / kSubPerPx, y = static_cast<float>(p.y) / kSubPerPx;
+        lo_x = std::min(lo_x, x), hi_x = std::max(hi_x, x), lo_y = std::min(lo_y, y), hi_y = std::max(hi_y, y);
+    }
+    const int key = match.round * 100 + match.stage;
+    const bool fresh = key != cam_round;
+    if (lo_x <= hi_x) {
+        // between this machine's players (the leash keeps them on screen)
+        const float tx = (lo_x + hi_x) / 2, ty = (lo_y + hi_y) / 2;
+        const float k = fresh ? 1.0f : 0.2f;
+        cam_x += (tx - cam_x) * k;
+        cam_y += (ty - cam_y) * k;
+    } else if (!fresh) {
+        // nobody here alive: their keys look around the arena
+        Input held = 0;
+        const Inputs in = input->poll();
+        for (int s = 0; s < input->players(); ++s) held |= in[static_cast<std::size_t>(s)];
+        constexpr float kLook = 4;  // pixels per tick
+        if (held & in::Left) cam_x -= kLook;
+        if (held & in::Right) cam_x += kLook;
+        if (held & in::Up) cam_y -= kLook;
+        if (held & in::Down) cam_y += kLook;
+    }
+    cam_round = key;
+    ArenaLayout::clamp_camera(g.arena, cam_x, cam_y);
+}
+
 void App::end_match() {
     mode = net && !net->is_host() ? Mode::Lobby : Mode::Menu;
     menu_prev = 0xff;  // ignore the button that closed the champion screen
@@ -84,6 +124,7 @@ void App::tick() {
         }
     }
     update_sound();
+    if (mode == Mode::Match) update_camera();
 
     // A finished match keeps running out of sight: others may still need
     // their inputs relayed or confirmed before they reach the end.
@@ -258,7 +299,7 @@ void App::draw_match() {
     }
 
     fill({0, 0, kScreenW, kScreenH}, {24, 26, 48, 255});
-    const ArenaLayout lay = ArenaLayout::centered(match.game.arena);
+    const ArenaLayout lay = ArenaLayout::following(match.game.arena, cam_x, cam_y);
     const bool coop = settings.rules.mode == GameMode::Coop;
     const int cheer = match.phase == MatchPhase::RoundOver && !coop ? match.round_winner : -1;
     std::uint8_t view = 0xff;  // every local player's power-ups; a client sees only its own
@@ -266,11 +307,16 @@ void App::draw_match() {
         view = 0;
         for (int sl : net->local_slots()) view |= static_cast<std::uint8_t>(1u << sl);
     }
+    const SDL_Rect clip{kViewX, kViewY, kViewW, kViewH};
+    SDL_SetRenderClipRect(ren, &clip);
     renderer->draw(match.game, settings.rules, match.world, lay, cheer, view, settings.own_bomb_colors);
+    SDL_SetRenderClipRect(ren, nullptr);
     draw_hud();
 
     const float cx = kScreenW / 2.0f;
-    const float cy = static_cast<float>(lay.y) + static_cast<float>(match.game.arena.h * kTile) / 2.0f;
+    const float cy = scrolls_y(match.game.arena.h)
+                         ? static_cast<float>(kViewY + kViewH / 2)
+                         : static_cast<float>(lay.y) + static_cast<float>(match.game.arena.h * kTile) / 2.0f;
     char line[48];
     if (match.phase == MatchPhase::Countdown) {
         if (match.timer > kGoTicks) {
@@ -304,8 +350,8 @@ void App::draw_match() {
 }
 
 void App::draw_hud() {
-    // Fixed frame sized for the largest arena so the HUD does not move.
-    constexpr float kCentreW = (kMaxArenaW + 2) * kTile;
+    // Fixed frame as wide as the view so the HUD does not move.
+    constexpr float kCentreW = kViewW;
     constexpr float kSideX = (kScreenW - kCentreW) / 2;
     const GameState& g = match.game;
     char line[64];

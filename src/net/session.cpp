@@ -352,6 +352,7 @@ void Session::start_match(MatchSettings s) {
     s.players = 0;
     for (std::size_t i = 0; i < owner.size(); ++i)
         if (owner[i] != kNoOwner) s.players |= static_cast<std::uint8_t>(1u << i);
+    s.rules.machine = owner;  // who shares a screen (scrolling arenas)
     const std::uint8_t id = static_cast<std::uint8_t>(match_id_ + 1);
     Writer w(Msg::Start);
     w.u8(id);

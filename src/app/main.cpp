@@ -320,6 +320,14 @@ int main(int argc, char** argv) {
                 std::printf("round %d phase %d tick %u hash %016llx\n", app.match.round,
                             static_cast<int>(app.match.phase), app.match.game.tick,
                             static_cast<unsigned long long>(match_hash(app.match)));
+            if (app.mode == App::Mode::Match) {
+                std::printf("arena %dx%d camera %.0f %.0f players", app.match.game.arena.w, app.match.game.arena.h,
+                            static_cast<double>(app.cam_x), static_cast<double>(app.cam_y));
+                for (const Player& p : app.match.game.players)
+                    if (p.state != PlayerState::Absent)
+                        std::printf(" %d,%d%s", p.x / kSubPerPx, p.y / kSubPerPx, p.state == PlayerState::Alive ? "" : "x");
+                std::printf("\n");
+            }
         } else {
             std::uint64_t last = SDL_GetTicksNS(), acc = 0;
             while (!app.quit) {

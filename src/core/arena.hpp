@@ -8,8 +8,19 @@
 namespace md {
 
 inline constexpr int kMaxPlayers = 8;
-inline constexpr int kMaxArenaW = 25;  // playfield, border not included
-inline constexpr int kMaxArenaH = 17;
+inline constexpr int kMaxArenaW = 51;  // playfield, border not included
+inline constexpr int kMaxArenaH = 25;
+
+// The screen shows this many cells of the arena (border included); a larger
+// arena scrolls. Players at one machine share a screen, so the game keeps
+// them within a leash of this many cells (between their centres) on every
+// axis where the arena is larger than the screen.
+inline constexpr int kViewCellsW = 27;
+inline constexpr int kViewCellsH = 20;
+inline constexpr int kLeashCellsW = 21;
+inline constexpr int kLeashCellsH = 13;
+constexpr bool scrolls_x(int w) { return w + 2 > kViewCellsW; }
+constexpr bool scrolls_y(int h) { return h + 2 > kViewCellsH; }
 inline constexpr int kMinArenaW = 7;
 inline constexpr int kMinArenaH = 7;
 
@@ -44,14 +55,17 @@ struct ArenaParams {
 };
 
 // The arena sizes offered, smallest first; automatic sizing picks one of these.
-inline constexpr std::array<std::pair<int, int>, 8> kArenaSizes{
-    {{13, 11}, {15, 11}, {15, 13}, {17, 13}, {19, 13}, {21, 15}, {23, 15}, {25, 17}}};
+// Up to 25x17 the arena fits on the screen; the larger ones scroll, wider
+// than tall like the screen.
+inline constexpr std::array<std::pair<int, int>, 13> kArenaSizes{{{13, 11}, {15, 11}, {15, 13}, {17, 13}, {19, 13},
+                                                                 {21, 15}, {23, 15}, {25, 17}, {29, 17}, {33, 19},
+                                                                 {39, 21}, {45, 23}, {51, 25}}};
 
 // Automatic size: every player wants this many open cells; in co-op a little
 // less per player, and each unit of monster weight (see monster_room) adds more.
 inline constexpr int kRoomPerPlayer = 40;
 inline constexpr int kCoopRoomPerPlayer = 32;
-inline constexpr int kRoomPerMonster = 4;
+inline constexpr int kRoomPerMonster = 10;
 
 // Cells that are not hard blocks.
 constexpr int open_cells(int w, int h) { return w * h - (w / 2) * (h / 2); }
@@ -63,9 +77,20 @@ ArenaParams sized_for(ArenaParams p, int room);
 // Spawn point for player slot 0-7: the 4 corners, then the 4 edge midpoints.
 CellPos spawn_point(int w, int h, int slot);
 
+// Where each slot in `players` starts. On an arena that fits the screen, its
+// spawn_point. On a larger one, the players of each group (`group[slot]`: the
+// machine they play at; the same for all in co-op) start within one screen:
+// at the spawn points of a leash-sized box, the first group's box in the
+// arena's top-left corner, the next ones at the next spawn points.
+std::array<CellPos, kMaxPlayers> start_cells(int w, int h, std::uint8_t players,
+                                             const std::array<std::uint8_t, kMaxPlayers>& group);
+
 // Clamp to the allowed range and round down to odd numbers.
 ArenaParams sanitize(ArenaParams p);
 
-Arena generate_arena(const ArenaParams& params, Rng& rng);
+// Bricks everywhere but on hard-block cells and near the spawns: the first
+// params.players spawn points, or `starts` (the slots in `players`) if given.
+Arena generate_arena(const ArenaParams& params, Rng& rng, const std::array<CellPos, kMaxPlayers>* starts = nullptr,
+                     std::uint8_t players = 0);
 
 }  // namespace md

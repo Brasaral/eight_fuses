@@ -54,7 +54,7 @@ work unchanged.
 
 - `new_stage()` builds a stage: the arena, the exit under a random brick, and
   the line-up from the stage table (`stage_spec()` in `core/monsters.cpp`)
-  plus one more monster per two players, at least 6 cells (Manhattan) from
+  plus one more monster per two players, at least 8 cells (`kMonsterStartDist`, along x or y, whichever is more) from
   every player's spawn. Each of our 3 normal stages per world takes the
   line-up of one of the original's 7 (noted per line) and a bonus, always
   hidden under one of its bricks. Stage 4 is a boss.
@@ -265,27 +265,41 @@ song with what it is used for.
 
 ## Screen and arena
 
-- **Native resolution 640x360 (16:9)**, 16 px tiles, no scrolling. Integer
+- **Native resolution 640x360 (16:9)**, 16 px tiles. Integer
   scales: x2 720p, x3 1080p, x4 1440p, x6 4K. Other window sizes: largest
   integer scale with letterbox, optional non-integer "fill" mode.
 - Layout: timer bar on top, arena centred, 4 player panels on each side.
 - Arena size is per match (AUTO: per round, and per co-op stage), odd dimensions so hard blocks sit on even cells.
-  Largest that fits: 27x19 tiles including the border (25x17 playfield,
-  432x304 px). Smaller arenas (e.g. 19x13 playfield) for fewer players are
-  centred with more margin.
-
-- Spawns: the 4 corners, then the 4 edge midpoints (players 5-8). Cells next
-  to each spawn are kept free of bricks.
+  The view between the player panels is 27x20 tiles (432x320 px,
+  `kViewCellsW/H`): up to 25x17 the arena fits with its border and is
+  centred; larger ones (up to 51x25, wider than tall) scroll.
+- **Scrolling** (`ArenaLayout::following`, `App::update_camera`; render only,
+  not part of the game state): each machine's camera follows the middle of its
+  own living players, smoothed, and stops where the border meets the view's
+  edge. When none of them is alive (waiting for the round or stage to end),
+  their direction keys move the camera to watch the others.
+- **Leash** (`within_leash` in the core, so every machine plays it the same):
+  players at one machine (`Rules::machine`, the slot owners the host sends
+  with the settings; all 0 in a local game) may not get further apart than
+  21x13 cells between their centres on an axis where the arena scrolls; a
+  step that would is undone (walking back towards the others always works).
+  Dead players do not count.
+- Spawns: on an arena that fits, the 4 corners, then the 4 edge midpoints
+  (players 5-8). On a scrolling one (`start_cells`), the players of each
+  machine start at the corners and edges of a leash-sized box, the first
+  machine's box in the top-left corner, the next ones at the next spawn
+  points; in co-op the whole team shares one box. Cells next to each spawn
+  are kept free of bricks.
 
 ## Match settings (chosen by the host in the lobby)
 
 Sent to every peer with the match setup; defaults in `data/rules.json`
 (`match` section).
 
-- Arena size (playfield width x height, odd numbers, up to 25x17), or AUTO
+- Arena size (playfield width x height, odd numbers, up to 51x25), or AUTO
   (`ArenaParams::auto_size`, the default): the core picks the smallest of
   `kArenaSizes` with enough open cells (`sized_for`): in battle 40 per player
-  (`kRoomPerPlayer`); in co-op 32 per player (`kCoopRoomPerPlayer`) and 4 per
+  (`kRoomPerPlayer`); in co-op 32 per player (`kCoopRoomPerPlayer`) and 10 per
   unit of monster weight
   (`kRoomPerMonster`, `monster_room`: one, plus one if quick, one if it hunts,
   one per extra hit point; a snake counts 6), tuned after play. Worked out from the players and
@@ -367,10 +381,8 @@ Sent to every peer with the match setup; defaults in `data/rules.json`
 
 Not planned yet; noted so the design leaves room for them.
 
-- **Scrolling arenas** larger than one screen, probably for network play only
-  (each machine's camera follows its own player; with several local players on
-  one screen it would need split screen or a shared camera). The core already
-  works in cells and does not care about screen size; the limits to lift are
-  `kMaxArenaW/H` (25×17) and the fixed centred layout in the renderer.
+- Scrolling arenas, next steps: arrows at the view's edge pointing to
+  teammates and the revealed exit off screen; a minimap; quieter sounds far
+  away; time limits growing with the arena.
 - Computer-controlled bombers: wanted less than co-op; they would have to be
   deterministic like monsters.

@@ -12,10 +12,23 @@ inline constexpr int kScreenH = 360;
 inline constexpr int kTile = 16;
 inline constexpr int kTopBarH = 40;
 
+// Where the arena is shown: kViewCellsW x kViewCellsH cells between the
+// player panels, under the top bar.
+inline constexpr int kViewX = (kScreenW - kViewCellsW * kTile) / 2;
+inline constexpr int kViewY = kTopBarH;
+inline constexpr int kViewW = kViewCellsW * kTile;
+inline constexpr int kViewH = kViewCellsH * kTile;
+
 // Screen position (logical pixels) of playfield cell (0,0).
 struct ArenaLayout {
     int x = 0, y = 0;
     static ArenaLayout centered(const Arena& a);
+    // An arena larger than the view on an axis: the point (cam_x, cam_y) of
+    // the playfield (pixels from cell (0,0)'s corner) in the view's centre,
+    // kept so that the view never goes past the border. Centred otherwise.
+    static ArenaLayout following(const Arena& a, float cam_x, float cam_y);
+    // The camera position `following` would actually show (clamped).
+    static void clamp_camera(const Arena& a, float& cam_x, float& cam_y);
 };
 
 // Palette keys registered in the TextureCache: "p<slot>" and "p<slot>c" (cursed).

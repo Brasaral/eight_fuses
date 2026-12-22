@@ -829,3 +829,22 @@ TEST_CASE("co-op boss: a fluffy being born kills and can be killed") {
     CHECK(b.state == MonsterState::Dying);
     CHECK(a.x == cell_center(4));  // stands still while being born
 }
+
+TEST_CASE("co-op: every stage's monsters start at least 8 cells from every player") {
+    Rules r = coop_rules();
+    r.arena.auto_size = true;
+    for (int world = 1; world <= kWorlds; ++world)
+        for (int stage = 1; stage <= kStagesPerWorld; ++stage)
+            for (int n : {1, 2, 4, 8}) {
+                const GameState s =
+                    new_stage(r, 9, static_cast<std::uint8_t>((1u << n) - 1), Loadout{}, world, stage);
+                for (const Monster& m : s.monsters) {
+                    if (m.state != MonsterState::Alive) continue;
+                    for (int i = 0; i < n; ++i) {
+                        const Player& p = s.players[static_cast<std::size_t>(i)];
+                        const int d = std::max(std::abs(cell_of(m.x) - cell_of(p.x)), std::abs(cell_of(m.y) - cell_of(p.y)));
+                        CHECK_MESSAGE(d >= kMonsterStartDist, "stage ", world, "-", stage, " with ", n);
+                    }
+                }
+            }
+}

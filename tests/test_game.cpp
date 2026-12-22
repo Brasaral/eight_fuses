@@ -443,3 +443,56 @@ TEST_CASE("game: an extra life is a co-op power-up and never drops in battle") {
     }
     CHECK(broken > 0);  // bricks did break
 }
+
+TEST_CASE("scrolling arena: players at one machine start within one screen, machines apart") {
+    std::array<std::uint8_t, kMaxPlayers> machine{0, 0, 1, 1, 0, 0, 0, 0};
+    const auto c = start_cells(45, 23, 0b1111, machine);
+    auto span = [](CellPos a, CellPos b) { return std::pair{std::abs(a.x - b.x), std::abs(a.y - b.y)}; };
+    for (auto [a, b] : {std::pair{0, 1}, std::pair{2, 3}}) {
+        const auto [dx, dy] = span(c[static_cast<std::size_t>(a)], c[static_cast<std::size_t>(b)]);
+        CHECK(dx <= kLeashCellsW);
+        CHECK(dy <= kLeashCellsH);
+        CHECK(dx + dy >= 8);  // spread out in their screen
+    }
+    CHECK(span(c[0], c[2]).first > kLeashCellsW);  // the other machine is elsewhere
+    for (const CellPos& p : c) CHECK_FALSE((p.x % 2 == 1 && p.y % 2 == 1));  // never in a hard block
+    // an arena that fits the screen: the usual spawn points
+    const auto small = start_cells(25, 17, 0b1111, machine);
+    for (int i = 0; i < kMaxPlayers; ++i) CHECK(small[static_cast<std::size_t>(i)] == spawn_point(25, 17, i));
+}
+
+TEST_CASE("scrolling arena: the leash keeps players at one machine within one screen") {
+    Rules r;
+    r.arena.w = 45;
+    r.arena.h = 11;  // scrolls along x only
+    r.arena.brick_percent = 0;
+    r.drop_permille = 0;
+    r.machine[2] = 2;  // a third player elsewhere keeps the round going
+    GameState s = new_round(r, 1, 0b111);
+    REQUIRE(scrolls_x(s.arena.w));
+    s.players[2].x = cell_center(20);
+    s.players[2].y = cell_center(10);
+    // both on the top row, player 2 walks right as far as it can
+    s.players[0].x = cell_center(0);
+    s.players[0].y = cell_center(0);
+    s.players[1].x = cell_center(2);
+    s.players[1].y = cell_center(0);
+    run(s, r, 600, only(1, in::Right));
+    const int span = s.players[1].x - s.players[0].x;
+    CHECK(span <= kLeashCellsW * kCellSub);
+    CHECK(span > (kLeashCellsW - 1) * kCellSub);
+    // walking back is always allowed
+    const int x = s.players[1].x;
+    run(s, r, 10, only(1, in::Left));
+    CHECK(s.players[1].x < x);
+    // a player at another machine is not held back
+    r.machine[1] = 1;
+    run(s, r, 600, only(1, in::Right));
+    CHECK(cell_of(s.players[1].x) == s.arena.w - 1);
+    // nor is anyone once the other is dead
+    r.machine[1] = 0;
+    s.players[1].x = cell_center(2);
+    s.players[0].state = PlayerState::Dead;
+    run(s, r, 900, only(1, in::Right));
+    CHECK(cell_of(s.players[1].x) == s.arena.w - 1);
+}

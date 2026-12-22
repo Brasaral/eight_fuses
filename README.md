@@ -120,11 +120,18 @@ The setup menu picks the game (BATTLE or CO-OP) and sets game speed
 (NORMAL is the original's pace, FAST a third quicker, monsters included), bomb
 colour (all BLACK as in the original, or each player's OWN colour), wins needed,
 world (or random), arena size (AUTO picks it from the players and, in co-op,
-each stage's monsters), time limit and what happens at time up (sudden
+each stage's monsters; above 25x17 the arena scrolls), time limit and what happens at time up (sudden
 death or draw), power-up frequency and which power-ups are on. Every player
 who joined can drive it; choices are remembered. START BATTLE / START CO-OP (or
 a gamepad's Start, from any row) begins the match, Back (player 1's B, or Esc)
 returns to the title screen.
+
+**Scrolling arenas:** an arena larger than the screen (up to 51x25) scrolls.
+Each machine's view follows its own players; several players at one machine
+share the view and cannot walk further apart than about one screen. Once all
+of a machine's players are dead, their direction keys move the view to watch
+the rest of the round. Monsters always start at least 8 cells from every
+player.
 
 During a match, Esc or a gamepad's Start opens the pause menu (CONTINUE, or
 quit the match). A local match stands still meanwhile; a network one runs on.

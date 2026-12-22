@@ -33,6 +33,40 @@ CellPos spawn_point(int w, int h, int slot) {
     }
 }
 
+std::array<CellPos, kMaxPlayers> start_cells(int w, int h, std::uint8_t players,
+                                             const std::array<std::uint8_t, kMaxPlayers>& group) {
+    std::array<CellPos, kMaxPlayers> out{};
+    if (!scrolls_x(w) && !scrolls_y(h)) {
+        for (int i = 0; i < kMaxPlayers; ++i) out[static_cast<std::size_t>(i)] = spawn_point(w, h, i);
+        return out;
+    }
+    // a box the size of the leash (odd sides, even origin: its corners are floor)
+    const int bw = std::min(w, kLeashCellsW % 2 ? kLeashCellsW : kLeashCellsW - 1);
+    const int bh = std::min(h, kLeashCellsH % 2 ? kLeashCellsH : kLeashCellsH - 1);
+    std::array<int, 256> group_index{};
+    group_index.fill(-1);
+    int groups = 0;
+    std::array<int, kMaxPlayers> members{};  // per group index
+    for (int i = 0; i < kMaxPlayers; ++i) {
+        const auto b = static_cast<std::uint8_t>(1u << i);
+        const int g = group[static_cast<std::size_t>(i)];
+        if (group_index[static_cast<std::size_t>(g)] < 0) group_index[static_cast<std::size_t>(g)] = groups++;
+        const int gi = group_index[static_cast<std::size_t>(g)];
+        const CellPos home = spawn_point(w, h, gi % kMaxPlayers);
+        auto origin = [](int at, int size, int box) {
+            if (at == 0) return 0;
+            if (at == size - 1) return size - box;
+            int o = (size - box) / 2;
+            return o % 2 ? o - 1 : o;
+        };
+        const int x0 = origin(home.x, w, bw), y0 = origin(home.y, h, bh);
+        const int k = (players & b) ? members[static_cast<std::size_t>(gi % kMaxPlayers)]++ : i;
+        const CellPos in_box = spawn_point(bw, bh, k % kMaxPlayers);
+        out[static_cast<std::size_t>(i)] = {x0 + in_box.x, y0 + in_box.y};
+    }
+    return out;
+}
+
 ArenaParams sanitize(ArenaParams p) {
     p.w = clamp_odd(p.w, kMinArenaW, kMaxArenaW);
     p.h = clamp_odd(p.h, kMinArenaH, kMaxArenaH);
@@ -51,7 +85,8 @@ ArenaParams sized_for(ArenaParams p, int room) {
     return p;
 }
 
-Arena generate_arena(const ArenaParams& in, Rng& rng) {
+Arena generate_arena(const ArenaParams& in, Rng& rng, const std::array<CellPos, kMaxPlayers>* starts,
+                     std::uint8_t players) {
     const ArenaParams p = sanitize(in);
     Arena a;
     a.w = p.w;
@@ -65,8 +100,9 @@ Arena generate_arena(const ArenaParams& in, Rng& rng) {
                 continue;
             }
             bool near_spawn = false;
-            for (int s = 0; s < p.players; ++s) {
-                CellPos sp = spawn_point(a.w, a.h, s);
+            for (int s = 0; s < (starts ? kMaxPlayers : p.players); ++s) {
+                if (starts && !(players & (1u << s))) continue;
+                const CellPos sp = starts ? (*starts)[static_cast<std::size_t>(s)] : spawn_point(a.w, a.h, s);
                 if (std::abs(sp.x - x) + std::abs(sp.y - y) <= p.spawn_clear_radius) {
                     near_spawn = true;
                     break;

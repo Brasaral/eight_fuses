@@ -117,6 +117,11 @@ public:
     int start_stage = 1;                       // --stage: co-op stage within the world, for testing
     DemoBots bots;
     bool quit = false;
+    // The camera on a scrolling arena (playfield pixels at the view's centre):
+    // follows this machine's living players; with none alive their keys move it.
+    float cam_x = 0, cam_y = 0;
+    int cam_round = -1;  // the round / stage the camera was placed for
+    void update_camera();
     bool paused = false;  // the pause menu is open over the match
     int pause_row = 0;
     bool pause_prev = false;   // pause button down last tick

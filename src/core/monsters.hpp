@@ -158,6 +158,7 @@ struct StageFloor {
 StageFloor stage_floor(int world, int stage);
 
 inline constexpr int kHurryKind = Coin;  // what comes when time runs out
+inline constexpr int kMonsterStartDist = 8;  // monsters start this many cells from every player (if there is room)
 inline constexpr int kHurryCount = 6;
 
 // Bombing the open exit lets out a few bats, as in the original.

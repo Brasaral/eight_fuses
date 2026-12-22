@@ -118,6 +118,28 @@ bool try_move(GameState& s, const Rules& r, int slot, Dir d, int speed, Dir turn
     return moved;
 }
 
+// Players at one machine share its screen: on an axis where the arena
+// scrolls, a step may not take them further apart than the leash (it may
+// always bring them closer). `x0, y0`: where `slot` stood before the step.
+bool within_leash(const GameState& s, const Rules& r, int slot, int x0, int y0) {
+    const bool sx = scrolls_x(s.arena.w), sy = scrolls_y(s.arena.h);
+    if (!sx && !sy) return true;
+    const Player& me = s.players[static_cast<std::size_t>(slot)];
+    const std::uint8_t machine = r.machine[static_cast<std::size_t>(slot)];
+    int lo_x = me.x, hi_x = me.x, lo_y = me.y, hi_y = me.y;          // after the step
+    int lo_x0 = x0, hi_x0 = x0, lo_y0 = y0, hi_y0 = y0;              // before it
+    for (int i = 0; i < kMaxPlayers; ++i) {
+        const Player& p = s.players[static_cast<std::size_t>(i)];
+        if (i == slot || p.state != PlayerState::Alive || r.machine[static_cast<std::size_t>(i)] != machine) continue;
+        lo_x = std::min(lo_x, p.x), hi_x = std::max(hi_x, p.x), lo_y = std::min(lo_y, p.y), hi_y = std::max(hi_y, p.y);
+        lo_x0 = std::min(lo_x0, p.x), hi_x0 = std::max(hi_x0, p.x), lo_y0 = std::min(lo_y0, p.y), hi_y0 = std::max(hi_y0, p.y);
+    }
+    const int span_x = hi_x - lo_x, span_y = hi_y - lo_y;
+    if (sx && span_x > kLeashCellsW * kCellSub && span_x > hi_x0 - lo_x0) return false;
+    if (sy && span_y > kLeashCellsH * kCellSub && span_y > hi_y0 - lo_y0) return false;
+    return true;
+}
+
 void move_player(GameState& s, const Rules& r, int slot, Input in) {
     Player& p = s.players[static_cast<std::size_t>(slot)];
     if (p.curse == Curse::Reverse) {
@@ -611,19 +633,20 @@ void move_monster(GameState& s, const Rules& r, Monster& m) {
 }
 
 // Puts `count` monsters of `kind` on free cells at least `min_dist` cells
-// (Manhattan) from every point in `away`; closer if the arena is too crowded.
+// (along x or y, whichever is more) from every point in `away`; closer if the
+// arena has no such cells left.
 // `place(cell)` puts one there and returns false when there is no room left.
 template <class Place>
 void spawn_far(GameState& s, int count, const CellPos* away, int n_away, int min_dist, Place place) {
     std::array<std::int16_t, kMaxArenaW * kMaxArenaH> cand{};
-    for (int dist = min_dist; dist >= 1 && count > 0; dist -= 2) {
+    for (int dist = min_dist; dist >= 1 && count > 0; --dist) {
         int nc = 0;
         for (int y = 0; y < s.arena.h; ++y) {
             for (int x = 0; x < s.arena.w; ++x) {
                 if (!is_floor(s, x, y) || bomb_at(s, x, y) >= 0 || CellPos{x, y} == s.exit) continue;
                 bool far = true;
                 for (int i = 0; i < n_away; ++i)
-                    far &= std::abs(away[i].x - x) + std::abs(away[i].y - y) >= dist;
+                    far &= std::max(std::abs(away[i].x - x), std::abs(away[i].y - y)) >= dist;
                 if (far) cand[static_cast<std::size_t>(nc++)] = static_cast<std::int16_t>(y * kMaxArenaW + x);
             }
         }
@@ -657,7 +680,7 @@ void kill_player(Player& p, const Rules& r);
 // A snake starts folded up on one cell and unrolls as it walks.
 void spawn_snakes(GameState& s, int count, int players, const CellPos* away, int n_away) {
     std::size_t next = 0;
-    spawn_far(s, std::min(count, kMaxSnakes), away, n_away, 6, [&](CellPos c) {
+    spawn_far(s, std::min(count, kMaxSnakes), away, n_away, kMonsterStartDist, [&](CellPos c) {
         Snake& sn = s.snakes[next++];
         sn = Snake{};
         sn.state = MonsterState::Alive;
@@ -808,7 +831,7 @@ void hurry_up(GameState& s) {
     int n = 0;
     for (const Player& p : s.players)
         if (p.state == PlayerState::Alive) away[static_cast<std::size_t>(n++)] = {cell_of(p.x), cell_of(p.y)};
-    spawn_monsters(s, kHurryKind, kHurryCount, away.data(), n, 6);
+    spawn_monsters(s, kHurryKind, kHurryCount, away.data(), n, kMonsterStartDist);
 }
 
 void coop_end(GameState& s, const Rules& r) {
@@ -833,11 +856,12 @@ void coop_end(GameState& s, const Rules& r) {
     }
 }
 
-void place_players(GameState& s, const Rules& rules, std::uint8_t players, const Loadout* carry) {
+void place_players(GameState& s, const Rules& rules, std::uint8_t players, const Loadout* carry,
+                   const std::array<CellPos, kMaxPlayers>& starts) {
     for (int i = 0; i < kMaxPlayers; ++i) {
         if (!(players & bit(i))) continue;
         Player& p = s.players[static_cast<std::size_t>(i)];
-        CellPos sp = spawn_point(s.arena.w, s.arena.h, i);
+        const CellPos sp = starts[static_cast<std::size_t>(i)];
         p.state = PlayerState::Alive;
         p.x = cell_center(sp.x);
         p.y = cell_center(sp.y);
@@ -881,15 +905,30 @@ static int player_count(std::uint8_t players) {
     return n;
 }
 
+// Where the players start, and the arena with room around them. On an arena
+// that fits the screen every spawn point is kept clear (so slots can be any
+// subset); on a larger one, the players' own starts.
+static std::array<CellPos, kMaxPlayers> lay_out(GameState& s, const Rules& rules, ArenaParams ap,
+                                                std::uint8_t players) {
+    ap.players = kMaxPlayers;
+    const ArenaParams sane = sanitize(ap);
+    // co-op: the whole team starts together
+    const std::array<std::uint8_t, kMaxPlayers> groups =
+        rules.mode == GameMode::Coop ? std::array<std::uint8_t, kMaxPlayers>{} : rules.machine;
+    const auto starts = start_cells(sane.w, sane.h, players, groups);
+    const bool scrolls = scrolls_x(sane.w) || scrolls_y(sane.h);
+    s.arena = generate_arena(ap, s.rng, scrolls ? &starts : nullptr, players);
+    return starts;
+}
+
 GameState new_round(const Rules& rules, std::uint64_t seed, std::uint8_t players) {
     GameState s;
     s.rng = Rng::seeded(seed);
     ArenaParams ap = rules.arena;
     if (ap.auto_size) ap = sized_for(ap, kRoomPerPlayer * player_count(players));
-    ap.players = kMaxPlayers;  // keep every spawn clear so slots can be any subset
-    s.arena = generate_arena(ap, s.rng);
+    const auto starts = lay_out(s, rules, ap, players);
     s.time_left = rules.time_limit_ticks;
-    place_players(s, rules, players, nullptr);
+    place_players(s, rules, players, nullptr, starts);
     return s;
 }
 
@@ -920,14 +959,13 @@ GameState new_stage(const Rules& rules, std::uint64_t seed, std::uint8_t players
     stage = std::clamp(stage, 1, kStagesPerWorld);
     const StageSpec& spec = stage_spec(s.world, stage);
     ArenaParams ap = rules.arena;
-    ap.players = kMaxPlayers;
     if (ap.auto_size) {
         const int n = player_count(players);
         ap = sized_for(ap, kCoopRoomPerPlayer * n + kRoomPerMonster * stage_room(spec, n));
     }
-    s.arena = generate_arena(ap, s.rng);
+    const auto starts = lay_out(s, rules, ap, players);
     s.time_left = rules.time_limit_ticks;
-    place_players(s, rules, players, &carry);
+    place_players(s, rules, players, &carry, starts);
     s.boost = {carry.bombs, carry.range, carry.speed_steps, 0};
     if (spec.boss != Boss::None) {  // an open arena, the exit in the middle once all is dead
         for (int y = 0; y < s.arena.h; ++y)
@@ -972,26 +1010,26 @@ GameState new_stage(const Rules& rules, std::uint64_t seed, std::uint8_t players
     for (int i = 0; i < kMaxPlayers; ++i) {
         if (!(players & bit(i))) continue;
         ++n_players;
-        away[static_cast<std::size_t>(n_away++)] = spawn_point(s.arena.w, s.arena.h, i);
+        away[static_cast<std::size_t>(n_away++)] = starts[static_cast<std::size_t>(i)];
     }
     int groups = 0;
     while (groups < kStageGroups && spec.groups[static_cast<std::size_t>(groups)].count > 0) ++groups;
     for (int g = 0; g < groups; ++g) {
         const MonsterGroup& mg = spec.groups[static_cast<std::size_t>(g)];
-        spawn_monsters(s, mg.kind, mg.count, away.data(), n_away, 6);
+        spawn_monsters(s, mg.kind, mg.count, away.data(), n_away, kMonsterStartDist);
     }
     const int extra = spec.boss != Boss::None ? (n_players - 1) / 2 : n_players / 2;
     for (int i = 0; i < extra && groups > 0; ++i)
-        spawn_monsters(s, spec.groups[static_cast<std::size_t>(i % groups)].kind, 1, away.data(), n_away, 6);
+        spawn_monsters(s, spec.groups[static_cast<std::size_t>(i % groups)].kind, 1, away.data(), n_away, kMonsterStartDist);
     if (spec.boss == Boss::Final) {
         spawn_snakes(s, spec.boss_count, n_players, away.data(), n_away);
-        spawn_monsters(s, Giant, 1, away.data(), n_away, 6);
+        spawn_monsters(s, Giant, 1, away.data(), n_away, kMonsterStartDist);
     }
     if (spec.boss == Boss::Snake) spawn_snakes(s, spec.boss_count, n_players, away.data(), n_away);
     if (spec.boss == Boss::Rabbit) {
-        spawn_monsters(s, Rabbit, spec.boss_count, away.data(), n_away, 6);
+        spawn_monsters(s, Rabbit, spec.boss_count, away.data(), n_away, kMonsterStartDist);
     }
-    if (spec.boss == Boss::Cyclops) spawn_monsters(s, Giant, spec.boss_count, away.data(), n_away, 6);
+    if (spec.boss == Boss::Cyclops) spawn_monsters(s, Giant, spec.boss_count, away.data(), n_away, kMonsterStartDist);
     for (Monster& m : s.monsters)
         if (m.state == MonsterState::Alive && hits_scale_with_team(m.kind))
             m.hp = m.max_hp = boss_hits(kMonsterKinds[m.kind].hp, n_players);
@@ -1074,6 +1112,11 @@ void step(GameState& s, const Rules& r, const Inputs& inputs) {
         Player& p = s.players[static_cast<std::size_t>(i)];
         const int x0 = p.x, y0 = p.y;
         move_player(s, r, i, inputs[static_cast<std::size_t>(i)]);
+        if (!within_leash(s, r, i, x0, y0)) {  // too far from the others at this machine
+            p.x = x0;
+            p.y = y0;
+            p.moving = false;
+        }
         place_bomb(s, r, i, inputs[static_cast<std::size_t>(i)], std::abs(p.x - x0) + std::abs(p.y - y0));
     }
 

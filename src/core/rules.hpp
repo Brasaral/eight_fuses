@@ -70,6 +70,11 @@ struct Rules {
     // to come back next stage, and an extra life adds one per player.
     bool coop_lives_per_player = false;
 
+    // The machine each slot plays at (the host is 0). Players at one machine
+    // share its screen: on an arena larger than the screen they start together
+    // and are kept within a leash (kLeashCellsW/H). A local game is all 0.
+    std::array<std::uint8_t, kMaxPlayers> machine{};
+
     // Game speed: every walking speed (players, monsters, kicked bombs) in
     // percent of the values above. The menu offers NORMAL (75, the original's
     // pace: 13 cells in about 4.6 s without a speed bonus) and FAST (100).

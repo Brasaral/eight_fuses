@@ -13,6 +13,24 @@ ArenaLayout ArenaLayout::centered(const Arena& a) {
     return {(kScreenW - bw) / 2 + kTile, kTopBarH + (kScreenH - kTopBarH - bh) / 2 + kTile};
 }
 
+void ArenaLayout::clamp_camera(const Arena& a, float& cam_x, float& cam_y) {
+    auto clamp = [](float v, int cells, int view) {
+        const float lo = static_cast<float>(view / 2 - kTile);                // left border at the view's edge
+        const float hi = static_cast<float>((cells + 1) * kTile - view / 2);  // right border at the other
+        return lo > hi ? (lo + hi) / 2 : std::clamp(v, lo, hi);
+    };
+    cam_x = clamp(cam_x, a.w, kViewW);
+    cam_y = clamp(cam_y, a.h, kViewH);
+}
+
+ArenaLayout ArenaLayout::following(const Arena& a, float cam_x, float cam_y) {
+    ArenaLayout l = centered(a);
+    clamp_camera(a, cam_x, cam_y);
+    if (scrolls_x(a.w)) l.x = kViewX + kViewW / 2 - static_cast<int>(cam_x + 0.5f);
+    if (scrolls_y(a.h)) l.y = kViewY + kViewH / 2 - static_cast<int>(cam_y + 0.5f);
+    return l;
+}
+
 void GameRenderer::draw(const GameState& s, const Rules& r, int world, const ArenaLayout& lay, int cheer_slot,
                         std::uint8_t item_view, bool own_bomb_colors) {
     draw_border(world, s.arena, lay);
