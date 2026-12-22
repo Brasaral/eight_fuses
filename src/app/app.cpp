@@ -402,19 +402,16 @@ void App::draw_hud() {
         text->draw(bar.x + bar.w - 8 - Text::width(line), bar.y + 4, line, color::Yellow);
         const int left = monsters_left(g);
         if (const int warm = exit_warmth(); warm >= 0) {
-            // warmer / colder: a word and four segments, lit up to how close
-            static constexpr const char* kWords[] = {"COLD", "WARM", "HOT", "BURNING"};
+            // warmer / colder: four segments, lit up to how close (the last blinks)
             static constexpr SDL_Color kHeat[] = {
                 {80, 150, 255, 255}, {250, 210, 60, 255}, {255, 130, 30, 255}, {255, 50, 40, 255}};
-            const float right = bar.x + bar.w - 8;
-            const float seg_x = right - 4 * 7 + 1;
+            constexpr float kSegW = 10, kStep = 12;
+            const float seg_x = bar.x + bar.w - 8 - 3 * kStep - kSegW;
             for (int i = 0; i < 4; ++i) {
                 const bool lit = i <= warm && (warm < 3 || (SDL_GetTicks() / 150) % 2 || i < 3);
-                fill({seg_x + static_cast<float>(i) * 7, bar.y + 16, 6, 6},
+                fill({seg_x + static_cast<float>(i) * kStep, bar.y + 16, kSegW, 6},
                      lit ? kHeat[i] : SDL_Color{25, 35, 70, 255});
             }
-            std::snprintf(line, sizeof line, "EXIT %s", kWords[warm]);
-            text->draw(seg_x - 6 - Text::width(line), bar.y + 15, line, kHeat[warm]);
         } else {
             std::snprintf(line, sizeof line, left ? "MONSTERS %d" : "TO THE EXIT", left);
             text->draw(bar.x + bar.w - 8 - Text::width(line), bar.y + 15, line, left ? color::Dim : color::Green);

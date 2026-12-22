@@ -136,8 +136,8 @@ the rest of the round. Monsters always start at least 8 cells from every
 player.
 
 In co-op, once every monster is beaten and the exit is still hidden, the top
-bar tells how close your nearest player is to it: EXIT COLD, WARM, HOT or
-BURNING.
+bar shows a thermometer: the more of its four segments light up (blue,
+yellow, orange, blinking red), the closer your nearest player is to it.
 
 During a match, Esc or a gamepad's Start opens the pause menu (CONTINUE, or
 quit the match). A local match stands still meanwhile; a network one runs on.
