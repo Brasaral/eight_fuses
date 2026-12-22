@@ -35,7 +35,7 @@ struct MenuModel {
     bool own_bomb_colors = false;  // BOMB COLOR: all BLACK or each player's OWN
     int wins = 3;
     int world = 1;  // 0 = random
-    int arena = -1;  // index into kArenaSizes, -1 = AUTO
+    int arena = -1;  // index into kArenaSizes, -1 = AUTO, -2 = AUTO LARGE
     int time = 5;   // index into kTimes
     bool sudden_death = true;
     int items = 2;  // index into kItemFrequencies

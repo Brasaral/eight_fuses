@@ -65,7 +65,11 @@ TEST_CASE("arena: automatic size is the smallest offered size with enough room")
     CHECK((p.w == 13 && p.h == 11));
     p = sized_for({}, 114);
     CHECK((p.w == 15 && p.h == 11));
-    p = sized_for({}, 100000);
+    p = sized_for({}, 100000);  // AUTO: never larger than the screen
+    CHECK((p.w == 25 && p.h == 17));
+    p = sized_for({}, 100000, true);  // AUTO LARGE: up to the largest
     CHECK((p.w == kMaxArenaW && p.h == kMaxArenaH));
-    for (const auto& [w, h] : kArenaSizes) CHECK(sanitize(sized_for({}, open_cells(w, h))).w == w);
+    p = sized_for({}, open_cells(25, 17), true);  // twice the room
+    CHECK(open_cells(p.w, p.h) >= 2 * open_cells(25, 17));
+    for (const auto& [w, h] : kArenaSizes) CHECK(sanitize(sized_for({}, open_cells(w, h) / 2, true)).w >= w);
 }

@@ -76,8 +76,10 @@ ArenaParams sanitize(ArenaParams p) {
     return p;
 }
 
-ArenaParams sized_for(ArenaParams p, int room) {
+ArenaParams sized_for(ArenaParams p, int room, bool large) {
+    if (large) room = room * kLargeRoomPercent / 100;
     for (const auto& [w, h] : kArenaSizes) {
+        if (!large && (scrolls_x(w) || scrolls_y(h))) break;
         p.w = w;
         p.h = h;
         if (open_cells(w, h) >= room) break;

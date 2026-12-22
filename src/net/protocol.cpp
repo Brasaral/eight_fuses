@@ -73,6 +73,7 @@ void write_settings(Writer& w, const MatchSettings& s) {
     w.u8(r.flames_destroy_items);
     for (int v : {r.arena.w, r.arena.h, r.arena.brick_percent, r.arena.spawn_clear_radius, r.arena.players}) w.i32(v);
     w.u8(r.arena.auto_size);
+    w.u8(r.arena.auto_large);
     w.u8(static_cast<std::uint8_t>(r.mode));
     w.u8(r.friendly_fire);
     w.i32(r.coop_extra_items);
@@ -107,6 +108,7 @@ MatchSettings read_settings(Reader& rd) {
     for (int* v : {&r.arena.w, &r.arena.h, &r.arena.brick_percent, &r.arena.spawn_clear_radius, &r.arena.players})
         *v = rd.i32();
     r.arena.auto_size = rd.u8() != 0;
+    r.arena.auto_large = rd.u8() != 0;
     r.arena = sanitize(r.arena);  // never trust sizes from the wire
     r.mode = rd.u8() == static_cast<std::uint8_t>(GameMode::Coop) ? GameMode::Coop : GameMode::Battle;
     r.friendly_fire = rd.u8() != 0;

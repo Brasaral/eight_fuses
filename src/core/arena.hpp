@@ -50,6 +50,7 @@ struct ArenaParams {
     int spawn_clear_radius = 2;  // cells within this Manhattan distance of a spawn stay empty
     int players = kMaxPlayers;   // spawns kept clear (always the first N spawn points)
     bool auto_size = false;      // w and h chosen per round/stage for the crowd (see sized_for)
+    bool auto_large = false;     // automatic size: twice the room, scrolling sizes too
 
     bool operator==(const ArenaParams&) const = default;
 };
@@ -71,8 +72,11 @@ inline constexpr int kRoomPerMonster = 10;
 constexpr int open_cells(int w, int h) { return w * h - (w / 2) * (h / 2); }
 
 // p with the smallest of kArenaSizes that has at least `room` open cells
-// (the largest if none has).
-ArenaParams sized_for(ArenaParams p, int room);
+// (the largest allowed if none has). AUTO stays within the sizes that fit
+// the screen; AUTO LARGE (`large`) wants kLargeRoomPercent of the room and
+// may pick any size, scrolling ones included.
+inline constexpr int kLargeRoomPercent = 200;
+ArenaParams sized_for(ArenaParams p, int room, bool large = false);
 
 // Spawn point for player slot 0-7: the 4 corners, then the 4 edge midpoints.
 CellPos spawn_point(int w, int h, int slot);

@@ -925,7 +925,7 @@ GameState new_round(const Rules& rules, std::uint64_t seed, std::uint8_t players
     GameState s;
     s.rng = Rng::seeded(seed);
     ArenaParams ap = rules.arena;
-    if (ap.auto_size) ap = sized_for(ap, kRoomPerPlayer * player_count(players));
+    if (ap.auto_size) ap = sized_for(ap, kRoomPerPlayer * player_count(players), ap.auto_large);
     const auto starts = lay_out(s, rules, ap, players);
     s.time_left = rules.time_limit_ticks;
     place_players(s, rules, players, nullptr, starts);
@@ -961,7 +961,7 @@ GameState new_stage(const Rules& rules, std::uint64_t seed, std::uint8_t players
     ArenaParams ap = rules.arena;
     if (ap.auto_size) {
         const int n = player_count(players);
-        ap = sized_for(ap, kCoopRoomPerPlayer * n + kRoomPerMonster * stage_room(spec, n));
+        ap = sized_for(ap, kCoopRoomPerPlayer * n + kRoomPerMonster * stage_room(spec, n), ap.auto_large);
     }
     const auto starts = lay_out(s, rules, ap, players);
     s.time_left = rules.time_limit_ticks;
