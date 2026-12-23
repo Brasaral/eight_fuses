@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(eightfuses VERSION 0.2.0 LANGUAGES CXX)  # releases are tagged v<VERSION>
+project(eightfuses VERSION 0.2.1 LANGUAGES CXX)  # releases are tagged v<VERSION>
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
