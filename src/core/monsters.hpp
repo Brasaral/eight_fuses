@@ -128,9 +128,9 @@ inline constexpr int snake_parts(int players) { return players >= 6 ? 10 : playe
 inline constexpr int kSnakeHits = 6;  // for one player: hits until all violet (the next one kills)
 
 // The rabbit: blue, yellow, red, dead. It plants a fluffy on the cell it
-// passes whenever it has fewer than its share, without slowing down. Fluffies
+// passes whenever the stage has fewer than its share, without slowing down. Fluffies
 // can be killed and kill on touch while still being born.
-inline constexpr int kRabbitFluffies = 8;          // per living rabbit
+inline constexpr int kRabbitFluffies = 8;          // at once, however many rabbits
 inline constexpr int kFluffyBirthTicks = 60;
 
 // The cyclopes: a boss stage of small ones (the groups) and large ones

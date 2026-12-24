@@ -579,12 +579,11 @@ void monster_think(GameState& s, Monster& m) {
 
 // The rabbit leaves a fluffy on the cell it is passing, if it has room.
 void rabbit_plant(GameState& s, const Monster& rabbit) {
-    int rabbits = 0, fluffies = 0;
+    int fluffies = 0;
     for (const Monster& m : s.monsters) {
-        rabbits += m.state == MonsterState::Alive && m.kind == Rabbit;
         fluffies += m.state != MonsterState::Absent && m.kind == Fluffy;
     }
-    if (fluffies >= rabbits * kRabbitFluffies) return;
+    if (fluffies >= kRabbitFluffies) return;
     const int cx = cell_of(rabbit.x), cy = cell_of(rabbit.y);
     if (!is_floor(s, cx, cy) || bomb_at(s, cx, cy) >= 0 || s.cell(cx, cy).flame) return;
     for (const Monster& m : s.monsters)

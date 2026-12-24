@@ -672,6 +672,21 @@ TEST_CASE("co-op boss: the rabbit plants up to 8 fluffies and replants") {
     CHECK(count_kind(s, Fluffy) == kRabbitFluffies);  // replanted
 }
 
+TEST_CASE("co-op boss: three rabbits share the 8 fluffies") {
+    const Rules r = coop_rules();
+    GameState s = new_stage(r, 5, 0b1, {}, 5, 4);
+    for (Monster& m : s.monsters)
+        if (m.kind != Rabbit) m = Monster{};
+    REQUIRE(count_kind(s, Rabbit) == 3);
+    int most = 0;
+    for (int t = 0; t < 60 * 60; ++t) {
+        s.players[0].invuln = 100;
+        step(s, r, Inputs{});
+        most = std::max(most, count_kind(s, Fluffy));
+    }
+    CHECK(most == kRabbitFluffies);
+}
+
 TEST_CASE("co-op boss: the rabbit goes blue, yellow, red, dead") {
     const Rules r = coop_rules();
     GameState s = empty_stage(r);

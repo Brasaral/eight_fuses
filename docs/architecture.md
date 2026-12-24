@@ -138,7 +138,7 @@ work unchanged.
   `Rabbit` and `Fluffy`, sprites on world sheets 07 and 10): slow, wanders and
   turns back often; blue, yellow, red, dead: 3 hits for one player, more for a
   team (`boss_hits`, colour by share of hits taken). Whenever it reaches a free
-  cell without a fluffy and has fewer than 8 per living rabbit, it plants one
+  cell without a fluffy and the stage has fewer than 8 (however many rabbits), it plants one
   there without slowing down. A fluffy is born over a second
   standing still; it kills on touch and dies to flames even then, and then
   wanders like a croc. Escorts: sweeper and bat.
