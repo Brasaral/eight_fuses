@@ -150,9 +150,11 @@ it. Once every monster is gone, bricks still hiding power-ups blink (as in the
 original, between the brick and its first breaking frame): each stage has its bonus plus the random ones
 POWER-UPS adds. They belong to the whole team: fire, bomb and speed raise
 everyone's level for good (even through deaths; but if the whole team dies,
-what it found in that stage is lost and the stage starts over), kick goes to everyone (a
-player who dies loses it), and an extra life adds a team life (one per player
-with EACH DEATH, below).
+what it found in that stage is lost and the stage starts over), kick, shield and flame pass go to everyone (a
+player who dies loses them), and an extra life adds a team life (one per player
+with EACH DEATH, below). In co-op a shield lasts until it takes a hit, a flame
+pass makes flames harmless, and a revive brings fallen teammates back (or gives
+everyone a shield if nobody is down).
 Starting at a later world gives the fire, bomb and speed of every stage before
 it; after that, what the team misses stays missed.
 

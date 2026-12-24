@@ -14,7 +14,7 @@
     "world": 1,
     "brick_density": 0.75,
     "spawn_clear_radius": 2,
-    "enabled_powerups": ["fire", "bomb", "speed", "kick", "invulnerability", "curse", "extra_life"],
+    "enabled_powerups": ["fire", "bomb", "speed", "kick", "invulnerability", "curse", "extra_life", "flame_pass", "revive"],
     "drop_chance_presets": {"none": 0.0, "low": 0.15, "normal": 0.3, "high": 0.5}
   },
 
@@ -49,7 +49,9 @@
       "kick": 10,
       "invulnerability": 5,
       "curse": 10,
-      "extra_life": 5
+      "extra_life": 5,
+      "flame_pass": 5,
+      "revive": 5
     }
   },
 
@@ -59,10 +61,12 @@
     "speed":           {"icon": "speed",  "effect": "speed +1 step (up to max_speed_steps)"},
     "kick":            {"icon": "remote", "effect": "walking into a bomb kicks it; it slides until blocked",
                         "kick_speed": 4.0, "stop_by_walking_into": true},
-    "invulnerability": {"icon": "heart",  "effect": "immune to flames, player blinks", "duration": 10},
+    "invulnerability": {"icon": "heart",  "effect": "battle: immune for the duration, player blinks; co-op: every living player gets a shield that lasts until it takes one hit", "duration": 10},
     "curse":           {"icon": "skull",  "effect": "one random curse; touching another player passes it on", "duration": 15,
                         "curses": ["slow", "reversed_controls", "no_bombs", "auto_drop", "min_range"]},
-    "extra_life":      {"icon": "extra_life", "effect": "co-op only: one team life per player"}
+    "extra_life":      {"icon": "extra_life", "effect": "co-op only: one team life (one per player with EACH DEATH)"},
+    "flame_pass":      {"icon": "bonus_09", "effect": "co-op only: flames do not hurt any living player until they die"},
+    "revive":          {"icon": "extra_life with a cross", "effect": "co-op only: the fallen come back; a shield for all if nobody is down"}
   },
 
   "on_death": {

@@ -37,7 +37,7 @@ TEST_CASE("protocol: match settings round-trip") {
     s.rules.time_limit_ticks = 1234;
     s.rules.sudden_death = false;
     s.rules.drop_weights[3] = 77;
-    s.rules.enabled_items = 0x16;
+    s.rules.enabled_items = 0x216;
     s.rules.kick_speed = 50;
     s.rules.mode = GameMode::Coop;
     s.rules.friendly_fire = false;

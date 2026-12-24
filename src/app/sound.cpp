@@ -204,11 +204,16 @@ void Sound::match_effects(const MatchState& prev, const MatchState& cur) {
         const Player& pa = a.players[i];
         const Player& pc = b.players[i];
         if (pa.state == PlayerState::Alive && pc.state == PlayerState::Dying) effect("death", pan(pc.x));
+        if (pc.state == PlayerState::Alive && pa.state != PlayerState::Alive) effect("pickup", pan(pc.x));  // revived
         if (pc.state != PlayerState::Alive || pa.state != PlayerState::Alive) continue;
+        if (pa.shield && !pc.shield) {  // the shield took a hit
+            effect("kick", pan(pc.x));
+            continue;
+        }
         if (pc.curse != Curse::None && pa.curse == Curse::None) {
             effect("curse", pan(pc.x));
         } else if (pc.bombs > pa.bombs || pc.range > pa.range || pc.speed_steps > pa.speed_steps ||
-                   (pc.kick && !pa.kick) || pc.invuln > pa.invuln) {
+                   (pc.kick && !pa.kick) || (pc.shield && !pa.shield) || (pc.flame_pass && !pa.flame_pass) || pc.invuln > pa.invuln) {
             effect("pickup", pan(pc.x));
         }
     }

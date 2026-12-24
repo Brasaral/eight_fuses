@@ -35,6 +35,8 @@ struct Player {
     int held_walk = 0;       // distance walked with the button held since the last bomb (or press)
 
     int invuln = 0;  // ticks left
+    bool shield = false;      // co-op: takes one hit, however long that takes to come
+    bool flame_pass = false;  // co-op: flames do not hurt
     Curse curse = Curse::None;
     int curse_left = 0;
     int die_timer = 0;
@@ -126,10 +128,13 @@ inline constexpr int kMonsterDieTicks = 60;
 inline constexpr int kMonsterHurtTicks = 60;
 // Co-op: what the team keeps from one stage to the next. Fire, bomb and speed
 // power-ups raise everyone's level (steps over the rules' start values) and
-// are never lost; kick is everyone's too, but a player loses it on dying.
+// are never lost; kick, the shield and the flame pass are everyone's too, but a
+// player loses them on dying.
 struct Loadout {
     int bombs = 0, range = 0, speed_steps = 0;
-    std::uint8_t kicks = 0;  // bit per slot
+    std::uint8_t kicks = 0;  // bit per slot, like the next two
+    std::uint8_t shields = 0;
+    std::uint8_t flame_passes = 0;
     bool operator==(const Loadout&) const = default;
 };
 
@@ -161,7 +166,7 @@ struct GameState {
     bool exit_shown = false;
     int exit_bats = 0;    // bombed exit: bats waiting for its flame to go out
     int calm_ticks = 0;   // ticks with no monster left
-    Loadout boost;        // the team's power-up levels (kicks unused here)
+    Loadout boost;        // the team's power-up levels (the per-slot bits are unused here)
     int lives_won = 0;    // team lives from extra-life power-ups this stage
     bool hurry = false;   // time ran out: the extra monsters have come
     int score = 0;        // points earned this stage
@@ -178,7 +183,8 @@ GameState new_round(const Rules& rules, std::uint64_t seed, std::uint8_t players
 
 // A co-op stage: the arena of `rules`, monsters for world/stage (1-based,
 // stage within the world), the exit under a random brick. Players listed in
-// `players` start with the team's levels; those in carry.kicks with kick.
+// `players` start with the team's levels; those in carry.kicks
+// with kick, and likewise the shield and the flame pass.
 GameState new_stage(const Rules& rules, std::uint64_t seed, std::uint8_t players,
                     const Loadout& carry, int world, int stage);
 

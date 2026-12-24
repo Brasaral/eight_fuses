@@ -275,9 +275,10 @@ Item roll_item(GameState& s, const Rules& r) {
 
 // Which power-up, by the enabled kinds' weights.
 Item roll_kind(GameState& s, const Rules& r) {
-    // an extra life only means something to a co-op team
+    // some only mean something to a co-op team, and a flame pass only where flames hurt
     auto allowed = [&](int i) {
-        return r.item_enabled(static_cast<Item>(i)) && (r.mode == GameMode::Coop || static_cast<Item>(i) != Item::Life);
+        return r.item_enabled(static_cast<Item>(i)) && (r.mode == GameMode::Coop || !coop_only(static_cast<Item>(i))) &&
+               (r.friendly_fire || static_cast<Item>(i) != Item::FlamePass);
     };
     int total = 0;
     for (int i = 1; i < kItemKinds; ++i)
@@ -423,10 +424,40 @@ Curse random_curse(GameState& s, const Rules& r) {
     return list[s.rng.below(static_cast<std::uint32_t>(n))];
 }
 
+// Co-op: brings the fallen back where `at` stands, on the team's levels. False
+// if nobody is down (players out of lives are not in the stage at all).
+bool revive_fallen(GameState& s, const Rules& r, int at) {
+    const Player& by = s.players[static_cast<std::size_t>(at)];
+    bool any = false;
+    for (int i = 0; i < kMaxPlayers; ++i) {
+        Player& p = s.players[static_cast<std::size_t>(i)];
+        if (p.state != PlayerState::Dying && p.state != PlayerState::Dead) continue;
+        any = true;
+        p = Player{};
+        p.state = PlayerState::Alive;
+        p.x = by.x;
+        p.y = by.y;
+        p.bombs = std::min(r.start_bombs + s.boost.bombs, r.max_bombs);
+        p.range = std::min(r.start_range + s.boost.range, r.max_range);
+        p.speed_steps = std::min(s.boost.speed_steps, r.max_speed_steps);
+        p.bomb_held = true;  // a button already down does not drop a bomb
+        p.invuln = kReviveTicks;
+        for (Bomb& b : s.bombs)  // may walk off a bomb that is there
+            if (b.active && overlaps_cell(p, cell_of(b.x), cell_of(b.y))) b.pass_mask |= bit(i);
+    }
+    return any;
+}
+
 // Co-op: fire, bomb and speed raise the team's level and every living
-// player's; kick goes to every living player; an extra life gives the team one
-// life per player. False for the power-ups that stay personal.
-bool team_pick_up(GameState& s, const Rules& r, Item item) {
+// player's; kick, shield and flame pass go to every living player; an extra
+// life gives the team one life, or one per player; a revive brings the fallen
+// back, or is a shield when nobody is down. False for the power-ups that stay
+// personal. `slot` picked it up.
+bool team_pick_up(GameState& s, const Rules& r, Item item, int slot) {
+    if (item == Item::Revive) {
+        if (revive_fallen(s, r, slot)) return true;
+        item = Item::Invuln;
+    }
     auto raise = [&](int& level, int start, int max, int Player::*field) {
         if (start + level >= max) return;
         ++level;
@@ -440,6 +471,14 @@ bool team_pick_up(GameState& s, const Rules& r, Item item) {
         case Item::Kick:
             for (Player& p : s.players)
                 if (p.state == PlayerState::Alive) p.kick = true;
+            return true;
+        case Item::Invuln:
+            for (Player& p : s.players)
+                if (p.state == PlayerState::Alive) p.shield = true;
+            return true;
+        case Item::FlamePass:
+            for (Player& p : s.players)
+                if (p.state == PlayerState::Alive) p.flame_pass = true;
             return true;
         case Item::Life:
             if (r.coop_lives_per_player) {
@@ -456,14 +495,16 @@ void pick_up(GameState& s, const Rules& r, int slot) {
     Player& p = s.players[static_cast<std::size_t>(slot)];
     CellState& c = s.cell(cell_of(p.x), cell_of(p.y));
     if (c.owner != kAnyone && c.owner != slot) return;
-    if (r.mode == GameMode::Coop && team_pick_up(s, r, c.item)) {
+    if (r.mode == GameMode::Coop && team_pick_up(s, r, c.item, slot)) {
         c.item = Item::None;
         c.owner = kAnyone;
         return;
     }
     switch (c.item) {
         case Item::None: return;
-        case Item::Life: break;  // co-op only
+        case Item::Life:
+        case Item::FlamePass:
+        case Item::Revive: break;  // co-op only
         case Item::Fire: p.range = std::min(p.range + 1, r.max_range); break;
         case Item::Bomb: p.bombs = std::min(p.bombs + 1, r.max_bombs); break;
         case Item::Speed: p.speed_steps = std::min(p.speed_steps + 1, r.max_speed_steps); break;
@@ -675,6 +716,7 @@ void spawn_monsters(GameState& s, int kind, int count, const CellPos* away, int 
 }
 
 void kill_player(Player& p, const Rules& r);
+void hit_player(Player& p, const Rules& r);
 
 // A snake starts folded up on one cell and unrolls as it walks.
 void spawn_snakes(GameState& s, int count, int players, const CellPos* away, int n_away) {
@@ -784,7 +826,7 @@ void snakes_step(GameState& s, const Rules& r) {
                 touch = std::abs(p.x - x) < kCellSub * 3 / 4 && std::abs(p.y - y) < kCellSub * 3 / 4;
             }
             if (touch) {
-                kill_player(p, r);
+                hit_player(p, r);
                 break;
             }
         }
@@ -795,6 +837,17 @@ void kill_player(Player& p, const Rules& r) {
     p.state = PlayerState::Dying;
     p.die_timer = r.die_ticks;
     p.moving = false;
+}
+
+// A flame or a monster got the player: a shield takes it, with a moment to get
+// away, else the player dies.
+void hit_player(Player& p, const Rules& r) {
+    if (!p.shield) {
+        kill_player(p, r);
+        return;
+    }
+    p.shield = false;
+    p.invuln = kShieldGraceTicks;
 }
 
 void monsters_step(GameState& s, const Rules& r) {
@@ -816,7 +869,7 @@ void monsters_step(GameState& s, const Rules& r) {
         for (const Monster& m : s.monsters) {
             if (m.state != MonsterState::Alive) continue;
             if (std::abs(p.x - m.x) < kCellSub * 3 / 4 && std::abs(p.y - m.y) < kCellSub * 3 / 4) {
-                kill_player(p, r);
+                hit_player(p, r);
                 break;
             }
         }
@@ -871,6 +924,8 @@ void place_players(GameState& s, const Rules& rules, std::uint8_t players, const
             p.range = std::min(rules.start_range + carry->range, rules.max_range);
             p.speed_steps = std::min(carry->speed_steps, rules.max_speed_steps);
             p.kick = carry->kicks & bit(i);
+            p.shield = carry->shields & bit(i);
+            p.flame_pass = carry->flame_passes & bit(i);
         }
     }
 }
@@ -996,7 +1051,8 @@ GameState new_stage(const Rules& rules, std::uint64_t seed, std::uint8_t players
         if (CellPos{c % kMaxArenaW, c / kMaxArenaW} == s.exit) bricks[static_cast<std::size_t>(i)] = bricks[static_cast<std::size_t>(--nb)];
     }
     for (int k = 0; k <= rules.coop_extra_items && nb > 0; ++k) {
-        const Item it = k == 0 && spec.bonus != Item::None ? spec.bonus : roll_kind(s, rules);
+        Item it = k == 0 && spec.bonus != Item::None ? spec.bonus : roll_kind(s, rules);
+        if (it == Item::FlamePass && !rules.friendly_fire) it = Item::Invuln;  // flames are harmless anyway
         if (it == Item::None) continue;
         const auto j = static_cast<std::size_t>(s.rng.below(static_cast<std::uint32_t>(nb)));
         s.cells[static_cast<std::size_t>(bricks[j])].hidden = it;
@@ -1141,8 +1197,8 @@ void step(GameState& s, const Rules& r, const Inputs& inputs) {
     for (Player& p : s.players) {
         if (p.state != PlayerState::Alive) continue;
         const bool flames_hurt = r.mode == GameMode::Battle || r.friendly_fire;
-        if (flames_hurt && s.cell(cell_of(p.x), cell_of(p.y)).flame && p.invuln == 0) {
-            kill_player(p, r);
+        if (flames_hurt && s.cell(cell_of(p.x), cell_of(p.y)).flame && p.invuln == 0 && !p.flame_pass) {
+            hit_player(p, r);
             if (r.scatter_on_death && r.mode == GameMode::Battle) scatter_items(s, p, r);
         }
     }
@@ -1226,7 +1282,8 @@ std::uint64_t state_hash(const GameState& s) {
         mix(p.y);
         mix(static_cast<int>(p.facing) | (p.moving ? 256 : 0));
         mix(p.walk);
-        mix(p.bombs | p.range << 8 | p.speed_steps << 16 | (p.kick ? 1 << 24 : 0) | (p.bomb_held ? 1 << 25 : 0));
+        mix(p.bombs | p.range << 8 | p.speed_steps << 16 | (p.kick ? 1 << 24 : 0) | (p.bomb_held ? 1 << 25 : 0) |
+            (p.shield ? 1 << 26 : 0) | (p.flame_pass ? 1 << 27 : 0));
         mix(p.held_walk);
         mix(p.invuln);
         mix(static_cast<int>(p.curse));

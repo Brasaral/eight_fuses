@@ -423,9 +423,10 @@ TEST_CASE("sudden death: blocks remove bombs and items under them") {
     CHECK(bombs == 0);
 }
 
-TEST_CASE("game: an extra life is a co-op power-up and never drops in battle") {
+TEST_CASE("game: extra life, flame pass and revive are co-op power-ups and never drop in battle") {
     Rules r;
-    r.enabled_items = 1u << static_cast<int>(Item::Life);
+    r.enabled_items = (1u << static_cast<int>(Item::Life)) | (1u << static_cast<int>(Item::FlamePass)) |
+                      (1u << static_cast<int>(Item::Revive));
     r.drop_permille = 1000;
     GameState s = new_round(r, 9, 0xff);
     Rng input_rng = Rng::seeded(99);

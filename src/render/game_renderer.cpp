@@ -1,6 +1,7 @@
 #include "render/game_renderer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 
 #include <nlohmann/json.hpp>
@@ -105,7 +106,9 @@ const char* item_icon(Item i) {
         case Item::Kick: return "remote";
         case Item::Invuln: return "heart";
         case Item::Curse: return "skull";
-        case Item::Life: return "extra_life";
+        case Item::Life:
+        case Item::Revive: return "extra_life";  // revive: with a cross, see draw_cells
+        case Item::FlamePass: return "bonus_09";
         default: return nullptr;
     }
 }
@@ -169,6 +172,14 @@ void GameRenderer::draw_cells(const GameState& s, const Rules& r, int world, con
             const char* icon = item_icon(c.item);
             if (icon && (!personal || (item_view >> c.owner) & 1)) {
                 tex_.draw(icons, icons.index_of(icon), px, py);
+                if (c.item == Item::Revive) {  // our own mark: a green cross in the corner
+                    SDL_Renderer* ren = tex_.renderer();
+                    const SDL_FRect back{px + 8, py + 8, 8, 8}, bars[] = {{px + 11, py + 9, 2, 6}, {px + 9, py + 11, 6, 2}};
+                    SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
+                    SDL_RenderFillRect(ren, &back);
+                    SDL_SetRenderDrawColor(ren, 20, 160, 50, 255);
+                    SDL_RenderFillRects(ren, bars, 2);
+                }
                 if (personal && item_view != (1u << c.owner)) {
                     // several players on this screen: a corner in the owner's colour
                     SDL_Renderer* ren = tex_.renderer();
@@ -395,6 +406,19 @@ void GameRenderer::draw_players(const GameState& s, const Rules& r, const ArenaL
         int frame = bomber_frame(p, r);
         if (i == cheer_slot && p.state == PlayerState::Alive) frame = 13 + static_cast<int>((SDL_GetTicks() / 200) % 2);
         tex_.draw(bomber, frame, x, y, player_palette_key(i, cursed));
+        if (p.shield && p.state == PlayerState::Alive) {  // co-op shield: a ring round the player
+            constexpr int kPoints = 24;
+            std::array<SDL_FPoint, kPoints + 1> ring{};
+            for (int k = 0; k <= kPoints; ++k) {
+                const float a = static_cast<float>(k % kPoints) * 6.2831853f / kPoints;
+                ring[static_cast<std::size_t>(k)] = {x + static_cast<float>(bomber.w) / 2 + std::cos(a) * 12,
+                                                     y + static_cast<float>(bomber.h) / 2 + std::sin(a) * 12};
+            }
+            SDL_Renderer* ren = tex_.renderer();
+            SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(ren, 130, 220, 255, (s.tick / 20) % 2 ? 230 : 150);
+            SDL_RenderLines(ren, ring.data(), kPoints + 1);
+        }
     }
 }
 

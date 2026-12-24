@@ -426,9 +426,136 @@ TEST_CASE("co-op: fire, bomb, speed and kick go to the whole team; an extra life
     r.coop_lives_per_player = false;
     take(Item::Life);
     CHECK(s.lives_won == 4);  // the default rule: one life
-    take(Item::Invuln);       // stays personal
-    CHECK(s.players[0].invuln > 0);
-    CHECK(s.players[1].invuln == 0);
+    take(Item::Invuln);
+    take(Item::FlamePass);
+    for (int i : {0, 1}) {
+        const Player& p = s.players[static_cast<std::size_t>(i)];
+        CHECK(p.shield);
+        CHECK(p.flame_pass);
+        CHECK(p.invuln == 0);  // the shield is not on a timer
+    }
+}
+
+TEST_CASE("co-op: a shield waits for a hit, takes it, and gives a moment to get away") {
+    const Rules r = coop_rules();
+    GameState s = empty_stage(r);
+    Player& p = s.players[0];
+    p.shield = true;
+    run(s, r, 60 * 30);
+    CHECK(p.shield);  // however long it takes
+    // a flame
+    s.cell(cell_of(p.x), cell_of(p.y)).flame = 10;
+    step(s, r, Inputs{});
+    CHECK(p.state == PlayerState::Alive);
+    CHECK_FALSE(p.shield);
+    CHECK(p.invuln == kShieldGraceTicks);
+    run(s, r, kShieldGraceTicks);
+    CHECK(p.state == PlayerState::Alive);
+    // a monster: the shield goes, and the next touch kills
+    p.shield = true;
+    for (Monster& m : s.monsters) m = Monster{};
+    Monster& m = put_monster(s, Bulb, 0, 0);
+    m.x = p.x;
+    m.y = p.y;
+    step(s, r, Inputs{});
+    CHECK(p.state == PlayerState::Alive);
+    CHECK_FALSE(p.shield);
+    p.invuln = 0;
+    m.x = p.x;
+    m.y = p.y;
+    step(s, r, Inputs{});
+    CHECK(p.state == PlayerState::Dying);
+}
+
+TEST_CASE("co-op: a flame pass stops flames, not monsters, and does not use up the shield") {
+    const Rules r = coop_rules();
+    GameState s = empty_stage(r);
+    Player& p = s.players[0];
+    p.shield = p.flame_pass = true;
+    s.cell(cell_of(p.x), cell_of(p.y)).flame = 10;
+    run(s, r, 5);
+    CHECK(p.state == PlayerState::Alive);
+    CHECK(p.shield);
+    p.shield = false;
+    for (Monster& m : s.monsters) m = Monster{};
+    Monster& m = put_monster(s, Bulb, 0, 0);
+    m.x = p.x;
+    m.y = p.y;
+    s.cell(cell_of(p.x), cell_of(p.y)).flame = 0;
+    step(s, r, Inputs{});
+    CHECK(p.state == PlayerState::Dying);
+}
+
+TEST_CASE("co-op: a revive brings the fallen back, or is a shield when nobody is down") {
+    const Rules r = coop_rules();
+    GameState s = empty_stage(r, 0b111);
+    s.boost = Loadout{2, 1, 1, 0};
+    s.players[1].state = PlayerState::Dead;
+    s.players[1].kick = s.players[1].flame_pass = true;
+    s.players[2].state = PlayerState::Dying;
+    s.players[2].die_timer = 30;
+    const Player by = s.players[0];
+    auto take = [&] {
+        s.cell(cell_of(by.x), cell_of(by.y)).item = Item::Revive;
+        step(s, r, Inputs{});
+        CHECK(s.cell(cell_of(by.x), cell_of(by.y)).item == Item::None);
+    };
+    take();
+    for (int i : {1, 2}) {
+        const Player& p = s.players[static_cast<std::size_t>(i)];
+        CHECK(p.state == PlayerState::Alive);
+        CHECK((p.x == by.x && p.y == by.y));
+        CHECK(p.bombs == r.start_bombs + 2);
+        CHECK(p.range == r.start_range + 1);
+        CHECK(p.speed_steps == 1);
+        CHECK(p.invuln == kReviveTicks);
+        CHECK_FALSE(p.kick);
+        CHECK_FALSE(p.flame_pass);
+        CHECK_FALSE(p.shield);
+    }
+    CHECK(s.players[3].state == PlayerState::Absent);  // not in the stage: stays out
+    CHECK_FALSE(s.players[0].shield);
+    take();
+    for (int i : {0, 1, 2}) CHECK(s.players[static_cast<std::size_t>(i)].shield);
+}
+
+TEST_CASE("co-op: survivors keep shield and flame pass, the fallen lose them") {
+    MatchSettings ms;
+    ms.rules = coop_rules();
+    ms.players = 0b11;
+    ms.seed = 8;
+    MatchState m = match_start(ms);
+    for (int t = 0; t < kCountdownTicks; ++t) match_step(m, ms, Inputs{});
+    for (Monster& mo : m.game.monsters) mo = Monster{};
+    m.game.exit_shown = true;
+    m.game.exit = {cell_of(m.game.players[0].x), cell_of(m.game.players[0].y)};
+    for (int i : {0, 1}) {
+        Player& p = m.game.players[static_cast<std::size_t>(i)];
+        p.shield = p.flame_pass = true;
+    }
+    m.game.players[1].state = PlayerState::Dead;
+    for (int t = 0; t < 1 + kRoundOverTicks; ++t) match_step(m, ms, Inputs{});
+    REQUIRE(m.stage == 2);
+    CHECK(m.game.players[0].shield);
+    CHECK(m.game.players[0].flame_pass);
+    CHECK_FALSE(m.game.players[1].shield);
+    CHECK_FALSE(m.game.players[1].flame_pass);
+}
+
+TEST_CASE("co-op: no flame passes when flames are harmless") {
+    Rules r = coop_rules();
+    r.coop_extra_items = 8;
+    auto passes = [&] {
+        int n = 0;
+        for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+            const GameState s = new_stage(r, seed, 0b1, {}, 3, 3);  // its bonus is a flame pass
+            for (const CellState& c : s.cells) n += c.hidden == Item::FlamePass;
+        }
+        return n;
+    };
+    CHECK(passes() >= 20);
+    r.friendly_fire = false;
+    CHECK(passes() == 0);
 }
 
 TEST_CASE("co-op: a stage starts everyone on the team's levels, kick only for those who kept it") {
@@ -633,6 +760,11 @@ TEST_CASE("co-op: the earlier stages' fire, bombs and speed") {
     CHECK(f.range == 1);
     CHECK(f.bombs == 1);
     CHECK(f.speed_steps == 1);
+    // all four speeds and every bomb up to the most a player can use
+    const Rules r;
+    const StageFloor last = stage_floor(kWorlds, kStagesPerWorld);
+    CHECK(last.speed_steps == r.max_speed_steps);
+    CHECK(r.start_bombs + last.bombs == r.max_bombs);
 }
 
 TEST_CASE("co-op boss: the rabbit stage") {

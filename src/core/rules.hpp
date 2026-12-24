@@ -12,8 +12,13 @@ inline constexpr int kSubPerPx = 16;
 inline constexpr int kCellSub = 16 * kSubPerPx;  // one 16 px tile
 inline constexpr int kTicksPerSecond = 60;
 
-enum class Item : std::uint8_t { None, Fire, Bomb, Speed, Kick, Invuln, Curse, Life };  // Life: co-op only
-inline constexpr int kItemKinds = 8;  // including None
+enum class Item : std::uint8_t { None, Fire, Bomb, Speed, Kick, Invuln, Curse, Life, FlamePass, Revive };
+inline constexpr int kItemKinds = 10;  // including None
+inline constexpr bool coop_only(Item i) { return i == Item::Life || i == Item::FlamePass || i == Item::Revive; }
+
+// Co-op: ticks of invulnerability after a shield took a hit, and after a revival.
+inline constexpr int kShieldGraceTicks = 2 * kTicksPerSecond;
+inline constexpr int kReviveTicks = 3 * kTicksPerSecond;
 
 enum class GameMode : std::uint8_t { Battle, Coop };
 
@@ -43,8 +48,8 @@ struct Rules {
     int die_ticks = 60;
 
     int drop_permille = 300;
-    std::array<int, kItemKinds> drop_weights{0, 30, 30, 15, 10, 5, 10, 5};  // by Item
-    std::uint8_t enabled_items = 0xfe;  // bit per Item
+    std::array<int, kItemKinds> drop_weights{0, 30, 30, 15, 10, 5, 10, 5, 5, 5};  // by Item
+    std::uint16_t enabled_items = 0x3fe;  // bit per Item
 
     int kick_speed = 64;  // sub-pixels per tick
     int invuln_ticks = 600;

@@ -26,12 +26,12 @@ constexpr StageSpec kStages[kWorlds][kStagesPerWorld] = {
     {   // 3 river
         {I::Kick, {{{Frog, 2}, {Bear, 1}, {Spring, 2}, {Dragon, 2}}}},                // 3-2
         {I::Bomb, {{{Frog, 1}, {Ghost, 2}, {Bear, 2}, {Spring, 1}}}},                 // 3-4
-        {I::Invuln, {{{Frog, 3}, {Dragon, 1}, {Bear, 1}, {Spring, 1}, {Ghost, 2}}}},  // 3-7
+        {I::FlamePass, {{{Frog, 3}, {Dragon, 1}, {Bear, 1}, {Spring, 1}, {Ghost, 2}}}},  // 3-7
         {I::None, {{{Sweeper, 1}, {Dragon, 1}}}, Boss::Snake, 2},                     // 3-8
     },
     {   // 4 forest
         {I::Bomb, {{{Bear, 2}, {Smiley, 2}, {Spring, 2}, {Dragon, 1}}}},              // 4-1
-        {I::Kick, {{{Bear, 3}, {Onion, 1}, {Spring, 2}, {Smiley, 2}, {Sweeper, 1}}}}, // 4-4
+        {I::Speed, {{{Bear, 3}, {Onion, 1}, {Spring, 2}, {Smiley, 2}, {Sweeper, 1}}}}, // 4-4
         {I::Fire, {{{Smiley, 1}, {Bear, 3}, {Onion, 3}, {Spring, 1}}}},               // 4-6
         {I::None, {{{Cyclops, 4}, {Sweeper, 2}}}, Boss::Cyclops, 1},                  // 4-8
     },
@@ -50,7 +50,7 @@ constexpr StageSpec kStages[kWorlds][kStagesPerWorld] = {
     {   // 7 castle first floor
         {I::Bomb, {{{Jaw, 2}, {Spring, 3}, {Bear, 3}, {Ninja, 1}, {Sweeper, 1}}}},    // 7-1
         {I::Kick, {{{Sweeper, 2}, {Bear, 4}, {Jaw, 3}, {Spring, 3}}}},                // 7-4 (as played)
-        {I::Bomb, {{{Spring, 3}, {Sweeper, 2}, {Ninja, 3}, {Jaw, 2}, {Bear, 5}}}},    // 7-6
+        {I::Speed, {{{Spring, 3}, {Sweeper, 2}, {Ninja, 3}, {Jaw, 2}, {Bear, 5}}}},    // 7-6
         {I::None, {{{Devil, 4}}}, Boss::Devils, 0},                                   // 7-8
     },
     {   // 8 castle roof

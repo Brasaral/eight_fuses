@@ -62,11 +62,19 @@ work unchanged.
   fire, bomb and speed raise the team's level and every living player's at
   once, and are not lost when a player dies. If the whole team dies, the
   levels and lives found in that stage are lost and the stage is replayed from
-  the levels it started with (no farming power-ups by dying). Kick goes to every living
-  player, kept into the next stage by those who survive. An extra life
+  the levels it started with (no farming power-ups by dying). Kick, the shield and
+  the flame pass go to every living player, kept into the next stage by those
+  who survive. The **shield** (`Player::shield`, `Item::Invuln` in co-op) has
+  no timer: it takes one hit (`hit_player`) and then gives
+  `kShieldGraceTicks` of invulnerability; it does not stack. The **flame
+  pass** (co-op only) makes flames harmless until the player dies; with
+  friendly fire off it never appears and a stage's flame pass is a shield. A
+  **revive** (co-op only, random extra) brings the fallen back beside whoever
+  took it (`revive_fallen`, `kReviveTicks` of invulnerability); with nobody
+  down it is a shield for everyone. An extra life
   (co-op only, `Item::Life`) adds one team life, or one per player with lives
-  per player (`Rules::coop_lives_per_player`). Shield and curse
-  stay personal. Starting at a later world gives the fire, bomb and speed
+  per player (`Rules::coop_lives_per_player`). A curse
+  stays personal. Starting at a later world gives the fire, bomb and speed
   bonuses of all stages before it (`stage_floor()`); after that, a missed
   power-up stays missed.
 - **Co-op player values** (`coop` in `data/rules.json`): flames start at

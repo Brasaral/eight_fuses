@@ -25,7 +25,7 @@ void start_round(MatchState& m, const MatchSettings& s) {
 }
 
 // Co-op, after a stage: the team keeps its power-up levels and the lives it
-// found, survivors keep kick. Who plays on: everyone while anyone survived (a
+// found, survivors keep kick, shield and flame pass. Who plays on: everyone while anyone survived (a
 // life gone only when the whole team fell), or with lives per player, the
 // fallen come back while team lives last.
 // If the whole team died, the levels and lives found in the stage are lost
@@ -35,12 +35,14 @@ void start_round(MatchState& m, const MatchSettings& s) {
 void after_stage(MatchState& m, const MatchSettings& s) {
     m.score += m.game.score;
     std::uint8_t survivors = 0;
-    std::uint8_t kicks = 0;
+    std::uint8_t kicks = 0, shields = 0, flame_passes = 0;
     for (int i = 0; i < kMaxPlayers; ++i) {
         const Player& p = m.game.players[static_cast<std::size_t>(i)];
         if (p.state != PlayerState::Alive) continue;
         survivors |= static_cast<std::uint8_t>(1u << i);
         if (p.kick) kicks |= static_cast<std::uint8_t>(1u << i);
+        if (p.shield) shields |= static_cast<std::uint8_t>(1u << i);
+        if (p.flame_pass) flame_passes |= static_cast<std::uint8_t>(1u << i);
     }
     const bool cleared = m.round_winner == 0;
     if (survivors != 0 || cleared) {
@@ -48,6 +50,8 @@ void after_stage(MatchState& m, const MatchSettings& s) {
         m.carry = m.game.boost;
     }
     m.carry.kicks = kicks;
+    m.carry.shields = shields;
+    m.carry.flame_passes = flame_passes;
     std::uint8_t team = m.team & survivors;
     if (s.rules.coop_lives_per_player) {
         for (int i = 0; i < kMaxPlayers; ++i) {
@@ -176,6 +180,7 @@ std::uint64_t match_hash(const MatchState& m) {
     mix(m.stage | m.lives << 8 | m.team << 16);
     mix(m.score);
     mix(m.carry.bombs | m.carry.range << 8 | m.carry.speed_steps << 16 | m.carry.kicks << 24);
+    mix(m.carry.shields | m.carry.flame_passes << 8);
     return h;
 }
 

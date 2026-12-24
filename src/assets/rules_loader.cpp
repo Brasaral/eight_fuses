@@ -25,7 +25,7 @@ const std::map<std::string, Item>& item_names() {
     static const std::map<std::string, Item> m = {
         {"fire", Item::Fire},   {"bomb", Item::Bomb},          {"speed", Item::Speed},
         {"kick", Item::Kick},   {"invulnerability", Item::Invuln}, {"curse", Item::Curse},
-        {"extra_life", Item::Life},
+        {"extra_life", Item::Life},   {"flame_pass", Item::FlamePass},   {"revive", Item::Revive},
     };
     return m;
 }
@@ -71,7 +71,7 @@ Rules parse_rules(std::string_view text, const std::string& origin) {
                 for (const auto& name : m["enabled_powerups"]) {
                     auto it = item_names().find(name.get<std::string>());
                     if (it == item_names().end()) throw AssetError("unknown power-up " + name.dump());
-                    r.enabled_items |= static_cast<std::uint8_t>(1u << static_cast<int>(it->second));
+                    r.enabled_items |= static_cast<std::uint16_t>(1u << static_cast<int>(it->second));
                 }
             }
         }

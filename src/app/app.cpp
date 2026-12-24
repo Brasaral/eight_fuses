@@ -465,9 +465,23 @@ void App::draw_hud() {
         }
         std::snprintf(line, sizeof line, "B%d F%d S%d", p.bombs, p.range, p.speed_steps);
         text->draw(px + 4, py + 56, line);
-        std::string status = p.kick ? "KICK " : "";
-        if (p.curse != Curse::None) status += "CURSE";
-        text->draw(px + 4, py + 66, status, color::Green);
+        if (coop) {  // what the player carries, as icons
+            const SpriteGrid& icons = map.grid("01", "powerups");
+            float ix = px + 4;
+            auto icon = [&](bool has, const char* name) {
+                if (!has) return;
+                tex->draw(icons, icons.index_of(name), ix, py + 65);
+                ix += 18;
+            };
+            icon(p.shield, "heart");
+            icon(p.flame_pass, "bonus_09");
+            icon(p.kick, "remote");
+            icon(p.curse != Curse::None, "skull");
+        } else {
+            std::string status = p.kick ? "KICK " : "";
+            if (p.curse != Curse::None) status += "CURSE";
+            text->draw(px + 4, py + 66, status, color::Green);
+        }
         if (p.invuln) {
             // shield seconds left beside the player number; red and blinking for the last three
             const int secs = (p.invuln + kTicksPerSecond - 1) / kTicksPerSecond;

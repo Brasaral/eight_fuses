@@ -63,7 +63,7 @@ void write_settings(Writer& w, const MatchSettings& s) {
                   r.max_speed_steps, r.fuse_ticks, r.flame_ticks, r.brick_break_ticks, r.die_ticks, r.drop_permille})
         w.i32(v);
     for (int v : r.drop_weights) w.i32(v);
-    w.u8(r.enabled_items);
+    w.u16(r.enabled_items);
     for (int v : {r.kick_speed, r.invuln_ticks, r.curse_ticks}) w.i32(v);
     w.u8(r.enabled_curses);
     w.i32(r.time_limit_ticks);
@@ -98,7 +98,7 @@ MatchSettings read_settings(Reader& rd) {
                    &r.drop_permille})
         *v = rd.i32();
     for (int& v : r.drop_weights) v = rd.i32();
-    r.enabled_items = rd.u8();
+    r.enabled_items = rd.u16();
     for (int* v : {&r.kick_speed, &r.invuln_ticks, &r.curse_ticks}) *v = rd.i32();
     r.enabled_curses = rd.u8();
     r.time_limit_ticks = rd.i32();

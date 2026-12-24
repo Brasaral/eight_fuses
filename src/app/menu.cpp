@@ -135,9 +135,11 @@ MatchSettings MenuModel::to_settings(const Rules& base, std::uint64_t seed) cons
     s.rules.time_limit_ticks = kTimes[static_cast<std::size_t>(time)] * kTicksPerSecond;
     s.rules.sudden_death = sudden_death;
     s.rules.drop_permille = kItemPermille[static_cast<std::size_t>(items)];
-    s.rules.enabled_items = base.enabled_items & (1u << static_cast<int>(Item::Life));  // no menu toggle
+    s.rules.enabled_items = 0;
+    for (Item i : {Item::Life, Item::FlamePass, Item::Revive})  // co-op only, no menu toggle
+        s.rules.enabled_items |= base.enabled_items & static_cast<std::uint16_t>(1u << static_cast<int>(i));
     for (std::size_t i = 0; i < enabled.size(); ++i)
-        if (enabled[i]) s.rules.enabled_items |= static_cast<std::uint8_t>(1u << static_cast<int>(kToggleItems[i]));
+        if (enabled[i]) s.rules.enabled_items |= static_cast<std::uint16_t>(1u << static_cast<int>(kToggleItems[i]));
     s.rules.mode = coop ? GameMode::Coop : GameMode::Battle;
     if (coop) {
         s.rules.start_range = base.coop_start_range;
