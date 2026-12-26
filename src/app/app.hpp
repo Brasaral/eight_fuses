@@ -23,7 +23,9 @@ namespace md {
 // Match setup choices (battle or co-op). Saved between runs.
 struct MenuModel {
     // In co-op, Wins is the team's lives and TimeUp is friendly fire.
-    enum Row { Mode, Pace, BombColor, Wins, LivesRule, World, ArenaSize, Time, TimeUp, Items, Fire, Bomb, Speed, Kick, Shield, Curse, Start, RowCount };
+    // In the order shown. Fire..Curse (which power-ups are in) are one line of icons.
+    enum Row { Mode, World, ArenaSize, Pace, Time, BombColor, Wins, LivesRule, TimeUp, Items, Fire, Bomb, Speed, Kick, Shield, Curse, Start, RowCount };
+    static bool is_kind(int row) { return row >= Fire && row <= Curse; }
 
     bool coop = false;
     int players = 1;  // seats taken (LocalInput): the device that chose the game, then whoever joins
@@ -41,6 +43,7 @@ struct MenuModel {
     int items = 2;  // index into kItemFrequencies
     std::array<bool, 6> enabled{true, true, true, true, true, true};  // Fire..Curse
     int row = Start;
+    int kind = 0;  // the power-up icon last selected
     std::string address = "127.0.0.1";  // last address joined
     int music_volume = 4, effects_volume = 8;  // 0-10; the 90s music is best kept in the background
 
@@ -48,7 +51,10 @@ struct MenuModel {
     static constexpr std::array<const char*, 4> kItemFrequencies{"NONE", "LOW", "NORMAL", "HIGH"};
     static constexpr std::array<int, 4> kItemPermille{0, 150, 300, 500};
 
+    void move(int delta);    // up/down
     void change(int delta);  // left/right on the current row
+    void confirm();          // the bomb button on the current row (not on Start)
+    std::array<std::string, 3> help() const;  // what the current row does, lines of up to 35 characters
     std::string value_text(int row) const;
     const char* row_label(int row) const;
 
@@ -184,6 +190,7 @@ private:
     void draw_keypad();
     void menu_tick();
     void draw_menu();
+    void draw_settings(const MenuModel& m, bool editing);
     void title_tick();
     bool update_offered() const;  // the title screen shows the UPDATE row
     void draw_title();

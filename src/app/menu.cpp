@@ -13,6 +13,10 @@ constexpr Item kToggleItems[6] = {Item::Fire, Item::Bomb, Item::Speed, Item::Kic
 constexpr int kRepeatDelay = 18, kRepeatEvery = 5;
 
 int wrap(int v, int n) { return ((v % n) + n) % n; }
+
+constexpr const char* kWorldNames[kWorlds] = {"STONE MAZE",    "ROCKS",        "RIVER",       "FOREST",
+                                              "MOUNTAINS",     "GROUND FLOOR", "FIRST FLOOR", "CASTLE ROOF"};
+constexpr const char* kKindIcons[6] = {"fire", "bomb", "speed", "remote", "heart", "skull"};
 }  // namespace
 
 const char* MenuModel::row_label(int row) const {
@@ -27,12 +31,12 @@ const char* MenuModel::row_label(int row) const {
         case Time: return "TIME LIMIT";
         case TimeUp: return coop ? "FRIENDLY FIRE" : "AT TIME UP";
         case Items: return "POWER-UPS";
-        case Fire: return "  FIRE";
-        case Bomb: return "  BOMB";
-        case Speed: return "  SPEED";
-        case Kick: return "  KICK";
-        case Shield: return "  SHIELD";
-        case Curse: return "  CURSE";
+        case Fire: return "FIRE";
+        case Bomb: return "BOMB";
+        case Speed: return "SPEED";
+        case Kick: return "KICK";
+        case Shield: return "SHIELD";
+        case Curse: return "CURSE";
         case Start: return coop ? "START CO-OP" : "START BATTLE";
         default: return "";
     }
@@ -46,7 +50,10 @@ std::string MenuModel::value_text(int r) const {
         case BombColor: return own_bomb_colors ? "OWN" : "BLACK";
         case Wins: return std::to_string(coop ? lives : wins);
         case LivesRule: return lives_per_player ? "EACH DEATH" : "ALL DOWN";
-        case World: return world == 0 ? (coop ? "1" : "RANDOM") : std::to_string(world);
+        case World: {
+            const int w = coop ? std::max(world, 1) : world;  // co-op starts at 1 rather than at random
+            return w == 0 ? "RANDOM" : std::to_string(w) + " " + kWorldNames[w - 1];
+        }
         case ArenaSize: {
             if (arena < 0) {
                 const char* name = arena == -2 ? "AUTO LARGE" : arena == -3 ? "AUTO NOSCROLL" : "AUTO";
@@ -82,7 +89,86 @@ std::string MenuModel::value_text(int r) const {
     }
 }
 
+void MenuModel::move(int d) {
+    const bool from_kinds = is_kind(row);
+    do row = wrap(row + d, RowCount);
+    while (!shown(row) || (from_kinds && is_kind(row)));
+    if (is_kind(row)) row = Fire + kind;
+}
+
+void MenuModel::confirm() {
+    if (is_kind(row)) {
+        enabled[static_cast<std::size_t>(row - Fire)] = !enabled[static_cast<std::size_t>(row - Fire)];
+    } else if (row == Mode || row == TimeUp || row == Pace || row == BombColor || row == LivesRule) {
+        change(1);
+    } else {
+        row = Start;
+    }
+}
+
+std::array<std::string, 3> MenuModel::help() const {
+    switch (row) {
+        case Mode:
+            if (coop) return {"THE TEAM AGAINST MONSTERS:", "FOUR STAGES IN EACH OF 8 WORLDS."};
+            return {"EVERYONE AGAINST EVERYONE.", "THE LAST ONE STANDING WINS."};
+        case World:
+            if (coop) return {"LATER WORLDS START WITH THE FIRE,", "BOMBS AND SPEED FOUND BEFORE THEM."};
+            return {"HOW THE ARENA LOOKS."};
+        case ArenaSize:
+            if (arena == -3) return {"SIZED FOR THE PLAYERS, NEVER", "LARGER THAN THE SCREEN."};
+            if (arena == -2) return {"TWICE THE ROOM OF AUTO.", "LARGE ARENAS SCROLL."};
+            if (arena == -1) return {"SIZED FOR THE PLAYERS. SCROLLS", "ONLY WHEN THEY NEED MORE ROOM."};
+            if (const auto& [w, h] = kArenaSizes[static_cast<std::size_t>(arena)]; scrolls_x(w) || scrolls_y(h))
+                return {"ALWAYS THIS SIZE.", "LARGER THAN THE SCREEN: SCROLLS."};
+            return {"ALWAYS THIS SIZE."};
+        case Pace:
+            return fast ? std::array<std::string, 3>{"A THIRD FASTER THAN NORMAL,", coop ? "MONSTERS TOO." : ""}
+                        : std::array<std::string, 3>{"THE CLASSIC SPEED."};
+        case Time:
+            if (coop) return {"FOR EACH STAGE. WHEN IT RUNS OUT,", "FAST COINS COME AFTER YOU."};
+            return {"FOR EACH ROUND."};
+        case BombColor:
+            return own_bomb_colors ? std::array<std::string, 3>{"BOMBS IN THEIR OWNER'S COLOR."}
+                                   : std::array<std::string, 3>{"ALL BOMBS LOOK THE SAME."};
+        case Wins:
+            if (coop) return {"WITH NONE LEFT, THE NEXT LOSS", "ENDS THE GAME."};
+            return {"ROUNDS TO WIN THE MATCH."};
+        case LivesRule:
+            if (lives_per_player) return {"EACH FALLEN PLAYER COSTS A LIFE", "TO COME BACK NEXT STAGE."};
+            return {"A LIFE IS LOST ONLY WHEN THE WHOLE", "TEAM FALLS. ONE SURVIVOR TAKES", "EVERYONE TO THE NEXT STAGE."};
+        case TimeUp:
+            if (coop) return friendly_fire ? std::array<std::string, 3>{"FLAMES HURT PLAYERS TOO."}
+                                           : std::array<std::string, 3>{"FLAMES HURT ONLY MONSTERS."};
+            return sudden_death ? std::array<std::string, 3>{"BLOCKS CLOSE IN UNTIL ONE", "PLAYER IS LEFT."}
+                                : std::array<std::string, 3>{"NOBODY WINS THE ROUND."};
+        case Items:
+            if (coop) return {"EACH STAGE HIDES ITS OWN POWER-UP", "AND THIS MANY RANDOM ONES."};
+            return {"HOW OFTEN BRICKS HIDE ONE."};
+        case Fire:
+        case Bomb:
+        case Speed:
+        case Kick:
+        case Shield:
+        case Curse: {
+            static constexpr const char* kWhat[6] = {"LONGER FLAMES.",          "ONE MORE BOMB AT A TIME.",
+                                                     "WALK FASTER.",            "WALK INTO BOMBS TO KICK THEM.",
+                                                     "PROTECTS FOR 10 SECONDS.", "BAD LUCK. TOUCH SOMEONE TO SHARE."};
+            const auto k = static_cast<std::size_t>(row - Fire);
+            const char* what = coop && row == Shield ? "TAKES ONE HIT FOR YOU." : kWhat[k];
+            return {std::string(row_label(row)) + (enabled[k] ? ": ON" : ": OFF"), what,
+                    coop ? "ONLY FOR THE RANDOM ONES." : ""};
+        }
+        case Start: return {"OTHERS AT THIS COMPUTER JOIN WITH", "THEIR BOMB BUTTON."};
+        default: return {};
+    }
+}
+
 void MenuModel::change(int d) {
+    if (is_kind(row)) {  // along the icons; the bomb button switches one
+        kind = wrap(row - Fire + d, 6);
+        row = Fire + kind;
+        return;
+    }
     switch (row) {
         case Mode: coop = !coop; break;
         case Pace: fast = !fast; break;
@@ -95,7 +181,7 @@ void MenuModel::change(int d) {
                 wins = std::clamp(wins + d, 1, 9);
             }
             break;
-        case World: world = wrap(world + d, 9); break;  // 0 = random, 1..8
+        case World: world = coop ? wrap(std::max(world, 1) - 1 + d, 8) + 1 : wrap(world + d, 9); break;  // 0 = random
         case ArenaSize: {
             // shown in order: AUTO NOSCROLL, AUTO, AUTO LARGE, then the sizes
             auto pos = [](int a) { return a == -3 ? 0 : a == -1 ? 1 : a == -2 ? 2 : a + 3; };
@@ -112,12 +198,6 @@ void MenuModel::change(int d) {
             }
             break;
         case Items: items = std::clamp(items + d, 0, static_cast<int>(kItemFrequencies.size()) - 1); break;
-        case Fire:
-        case Bomb:
-        case Speed:
-        case Kick:
-        case Shield:
-        case Curse: enabled[static_cast<std::size_t>(row - Fire)] = !enabled[static_cast<std::size_t>(row - Fire)]; break;
         default: break;
     }
 }
@@ -253,10 +333,8 @@ void App::menu_tick() {
         back();
         return;
     }
-    for (const int d : {-1, 1})
-        if (act & (d < 0 ? in::Up : in::Down))
-            do menu.row = wrap(menu.row + d, MenuModel::RowCount);
-            while (!menu.shown(menu.row));
+    if (act & in::Up) menu.move(-1);
+    if (act & in::Down) menu.move(+1);
     if (act & in::Left) menu.change(-1);
     if (act & in::Right) menu.change(+1);
     // a gamepad's Start begins from any row; Enter (Start and confirm) confirms like a bomb key
@@ -267,12 +345,7 @@ void App::menu_tick() {
             start_match(SDL_GetTicksNS() ^ 0x9e3779b97f4a7c15ULL);
             return;
         }
-        if (menu.row >= MenuModel::Fire || menu.row == MenuModel::Mode || menu.row == MenuModel::TimeUp ||
-            menu.row == MenuModel::Pace || menu.row == MenuModel::BombColor || menu.row == MenuModel::LivesRule) {
-            menu.change(1);
-        } else {
-            menu.row = MenuModel::Start;
-        }
+        menu.confirm();
     }
     if (net) {
         net->set_local_players(menu.players);
@@ -285,31 +358,62 @@ void App::menu_tick() {
     }
 }
 
+// The settings in groups, with the selected one explained below; a guest sees
+// the host's, without the cursor.
+void App::draw_settings(const MenuModel& m, bool editing) {
+    constexpr float kX = 24, kY = 44, kW = 300, kH = 290, kStep = 15, kGap = 6;
+    fill({kX, kY, kW, kH}, {34, 44, 84, 255});
+    float y = kY + 10;
+    for (int r = 0; r < MenuModel::RowCount; ++r) {
+        if (!m.shown(r) || (r == MenuModel::Start && !editing)) continue;
+        if (r == MenuModel::World || r == MenuModel::Wins || r == MenuModel::Items || r == MenuModel::Start) y += kGap;
+        const bool sel = editing && (r == m.row || (r == MenuModel::Fire && MenuModel::is_kind(m.row)));
+        if (r == MenuModel::Fire) {  // which power-ups are in, as icons
+            const SpriteGrid& icons = map.grid("01", "powerups");
+            if (sel) fill({kX + 4, y - 4, kW - 8, 24}, {60, 80, 140, 255});
+            text->draw(kX + 16, y + 4, "KINDS", sel ? color::Yellow : color::Dim);
+            const bool none = m.items == 0;
+            for (int k = 0; k < 6; ++k) {
+                const float ix = kX + kW - 16 - static_cast<float>(6 - k) * 24 + 8;
+                if (sel && r + k == m.row) fill({ix - 2, y - 2, 20, 20}, color::Yellow);
+                const bool on = m.enabled[static_cast<std::size_t>(k)] && !none;
+                tex->draw_ex(icons, icons.index_of(kKindIcons[k]), ix, y,
+                             on ? color::White : SDL_Color{60, 60, 80, 255});
+            }
+            y += 24;
+            r = MenuModel::Curse;
+            continue;
+        }
+        if (sel) fill({kX + 4, y - 4, kW - 8, kStep}, {60, 80, 140, 255});
+        const char* label = m.row_label(r);
+        if (r == MenuModel::Start) {
+            text->draw_centered(kX + kW / 2, y, label, sel ? color::Yellow : color::White);
+            y += kStep;
+            continue;
+        }
+        text->draw(kX + 16, y, label, sel ? color::Yellow : color::White);
+        std::string v = m.value_text(r);
+        const SDL_Color vc = v == "OFF" ? color::Red : v == "ON" ? color::Green : color::White;
+        if (sel) v = "< " + v + " >";
+        text->draw(kX + kW - 16 - Text::width(v), y, v, sel ? color::Yellow : vc);
+        y += kStep;
+    }
+    if (!editing) return;
+    fill({kX + 8, kY + kH - 45, kW - 16, 1}, {70, 85, 140, 255});
+    float hy = kY + kH - 37;
+    for (const std::string& h : m.help()) {
+        text->draw(kX + 12, hy, h, color::Dim);
+        hy += 11;
+    }
+}
+
 void App::draw_menu() {
     fill({0, 0, kScreenW, kScreenH}, {24, 26, 48, 255});
     const char* title = net ? (menu.coop ? "HOST NETWORK CO-OP" : "HOST NETWORK BATTLE")
                             : (menu.coop ? "CO-OP SETUP" : "BATTLE SETUP");
     text->draw_centered(kScreenW / 2.0f, 14, title, color::Yellow, 2);
 
-    // settings
-    fill({24, 44, 300, 290}, {34, 44, 84, 255});
-    const float step = menu.coop ? 15.0f : 16.0f;  // co-op has one row more
-    for (int r = 0, line = 0; r < MenuModel::RowCount; ++r) {
-        if (!menu.shown(r)) continue;
-        const float y = 52.0f + static_cast<float>(line++) * step + (r == MenuModel::Start ? 6.0f : 0.0f);
-        const bool sel = r == menu.row;
-        if (sel) fill({28, y - 4, 292, step}, {60, 80, 140, 255});
-        const SDL_Color lc = sel ? color::Yellow : (r >= MenuModel::Fire && r < MenuModel::Start ? color::Dim : color::White);
-        text->draw(40, y, menu.row_label(r), lc);
-        if (r == MenuModel::Start) continue;
-        std::string v = menu.value_text(r);
-        if (sel) v = "< " + v + " >";
-        SDL_Color vc = color::White;
-        if (v.find("OFF") != std::string::npos) vc = color::Red;
-        if (v.find("ON") != std::string::npos && v.find("NONE") == std::string::npos) vc = color::Green;
-        text->draw(308 - Text::width(v), y, v, sel ? color::Yellow : vc);
-    }
-
+    draw_settings(menu, true);
     draw_slots(340, 44, 276, 290);
 
     if (net) {
@@ -317,7 +421,8 @@ void App::draw_menu() {
         std::snprintf(line, sizeof line, "HOSTING ON PORT %u   START BEGINS   BACK CLOSES THE GAME", port);
         text->draw_centered(kScreenW / 2.0f, 342, line, color::Dim);
     } else {
-        text->draw_centered(kScreenW / 2.0f, 342, "UP/DOWN SELECT   LEFT/RIGHT CHANGE   START BEGINS   B / ESC BACK",
+        text->draw_centered(kScreenW / 2.0f, 342, MenuModel::is_kind(menu.row) ? "LEFT/RIGHT SELECT   BOMB SWITCHES ON OR OFF   B / ESC BACK"
+                                                             : "UP/DOWN SELECT   LEFT/RIGHT CHANGE   START BEGINS   B / ESC BACK",
                             color::Dim);
     }
 }

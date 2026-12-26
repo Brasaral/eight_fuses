@@ -348,7 +348,18 @@ void App::draw_title() {
     if (title.keypad) {
         std::snprintf(line, sizeof line, "A / ENTER TYPES   B / ESC DONE");
     } else {
-        std::snprintf(line, sizeof line, "A / ENTER CHOOSES   ADDRESS: TYPE, OR A FOR THE KEYPAD   PORT %u", port);
+        switch (title.row) {  // what the selected row takes
+            case TitleModel::Address:
+                std::snprintf(line, sizeof line, "TYPE THE HOST'S ADDRESS, OR PRESS A FOR THE KEYPAD");
+                break;
+            case TitleModel::Music:
+            case TitleModel::Effects: std::snprintf(line, sizeof line, "LEFT/RIGHT CHANGES THE VOLUME"); break;
+            case TitleModel::Host:
+                std::snprintf(line, sizeof line, "OTHERS FIND YOUR GAME ON THE LAN OR JOIN YOUR ADDRESS   PORT %u", port);
+                break;
+            case TitleModel::Join: std::snprintf(line, sizeof line, "JOINS THE GAME AT %s", menu.address.c_str()); break;
+            default: std::snprintf(line, sizeof line, "UP/DOWN SELECT   A / ENTER CHOOSES"); break;
+        }
     }
     text->draw_centered(cx, 342, line, color::White);
 }
@@ -476,27 +487,16 @@ void App::seat_tick() {
 
 void App::draw_lobby() {
     fill({0, 0, kScreenW, kScreenH}, {24, 26, 48, 255});
-    text->draw_centered(kScreenW / 2.0f, 14, "NETWORK BATTLE", color::Yellow, 2);
-
-    fill({24, 44, 300, 290}, {34, 44, 84, 255});
-    char line[96];
-    float y = 54;
-    fill({28, y - 5, 292, 18}, {60, 80, 140, 255});
-    text->draw(40, y, "PLAYERS HERE", color::Yellow);
-    std::snprintf(line, sizeof line, "%d", input->players());
-    text->draw(308 - Text::width(line), y, line, color::Yellow);
-    y += 26;
-    text->draw(40, y, "HOST SETTINGS", color::Dim);
-    y += 18;
-    if (net->connected()) {
-        for (int r = MenuModel::Mode; r < MenuModel::Start; ++r) {
-            if (!host_menu.shown(r)) continue;
-            text->draw(40, y, host_menu.row_label(r), r >= MenuModel::Fire ? color::Dim : color::White);
-            const std::string v = host_menu.value_text(r);
-            text->draw(308 - Text::width(v), y, v, v == "OFF" ? color::Red : v == "ON" ? color::Green : color::White);
-            y += host_menu.coop ? 15 : 16;
-        }
+    const bool on = net->connected();
+    text->draw_centered(kScreenW / 2.0f, 14, !on ? "NETWORK GAME" : host_menu.coop ? "NETWORK CO-OP" : "NETWORK BATTLE",
+                        color::Yellow, 2);
+    if (on) {
+        draw_settings(host_menu, false);
+        text->draw_centered(174, 316, "THE HOST CHOOSES THE SETTINGS", color::Dim);
+    } else {
+        fill({24, 44, 300, 290}, {34, 44, 84, 255});
     }
+    char line[96];
 
     draw_slots(340, 44, 276, 290);
 
