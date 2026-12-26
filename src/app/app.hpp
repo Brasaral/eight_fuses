@@ -24,14 +24,15 @@ namespace md {
 struct MenuModel {
     // In co-op, Wins is the team's lives and TimeUp is friendly fire.
     // In the order shown. Fire..Curse (which power-ups are in) are one line of icons.
-    enum Row { Mode, World, ArenaSize, Pace, Time, BombColor, Wins, LivesRule, TimeUp, Items, Fire, Bomb, Speed, Kick, Shield, Curse, Start, RowCount };
+    enum Row { Mode, World, ArenaSize, Pace, Time, BombColor, Wins, LivesRule, Respawn, TimeUp, Items, Fire, Bomb, Speed, Kick, Shield, Curse, Start, RowCount };
     static bool is_kind(int row) { return row >= Fire && row <= Curse; }
 
     bool coop = false;
     int players = 1;  // seats taken (LocalInput): the device that chose the game, then whoever joins
     int lives = 3;  // co-op team lives
     bool lives_per_player = false;  // co-op: a life per fallen player (else only when all fall)
-    bool shown(int row) const { return row != LivesRule || coop; }  // co-op only rows
+    bool shown(int row) const { return (row != LivesRule && row != Respawn) || coop; }  // co-op only rows
+    int respawn = 0;  // co-op: index into kRespawnCosts (with EACH DEATH only on or off: it costs a life)
     bool friendly_fire = true;
     bool fast = false;  // game speed: NORMAL (the original's pace) or FAST
     bool own_bomb_colors = false;  // BOMB COLOR: all BLACK or each player's OWN
@@ -48,6 +49,8 @@ struct MenuModel {
     int music_volume = 4, effects_volume = 8;  // 0-10; the 90s music is best kept in the background
 
     static constexpr std::array<int, 8> kTimes{0, 60, 90, 120, 150, 180, 240, 300};  // seconds, 0 = none
+    static constexpr std::array<int, 7> kRespawnCosts{0, 10, 15, 20, 30, 45, 60};  // seconds, 0 = off
+    static constexpr int kRespawnDefault = 3;
     static constexpr std::array<const char*, 4> kItemFrequencies{"NONE", "LOW", "NORMAL", "HIGH"};
     static constexpr std::array<int, 4> kItemPermille{0, 150, 300, 500};
 

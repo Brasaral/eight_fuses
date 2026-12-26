@@ -1000,3 +1000,136 @@ TEST_CASE("co-op: every stage's monsters start at least 8 cells from every playe
             }
     }
 }
+
+namespace {
+// Two players on an open stage, the second one down; `press` taps its bomb button.
+struct Fallen {
+    Rules r = coop_rules();
+    GameState s;
+    explicit Fallen(bool lives, std::uint8_t team = 0b11) {
+        r.coop_respawn = true;
+        r.coop_respawn_ticks = 1200;
+        r.time_limit_ticks = 3600;
+        r.coop_lives_per_player = lives;
+        s = empty_stage(r, team);
+        s.boost = Loadout{2, 1, 1, 0};
+        s.players[1].state = PlayerState::Dead;
+        s.players[1].kick = true;
+    }
+    void press(int slot = 1) {
+        Inputs in{};
+        step(s, r, in);
+        in[static_cast<std::size_t>(slot)] = in::Bomb;
+        step(s, r, in);
+    }
+    int bombs() const {
+        int n = 0;
+        for (const Bomb& b : s.bombs) n += b.active;
+        return n;
+    }
+};
+}  // namespace
+
+TEST_CASE("co-op respawn: the bomb button brings a fallen player back for some of the time") {
+    Fallen f(false);
+    const int before = f.s.time_left;
+    f.press();
+    const Player& p = f.s.players[1];
+    CHECK(p.state == PlayerState::Alive);
+    CHECK((p.x == f.s.players[0].x && p.y == f.s.players[0].y));
+    CHECK(p.bombs == f.r.start_bombs + 2);
+    CHECK(p.invuln == kReviveTicks);
+    CHECK_FALSE(p.kick);
+    CHECK(f.s.time_left == before - 2 - 1200);
+    CHECK(f.s.lives_spent == 0);
+    Inputs in{};  // the same press does not drop a bomb
+    in[1] = in::Bomb;
+    step(f.s, f.r, in);
+    CHECK(f.bombs() == 0);
+    // not enough time left for another
+    f.s.players[1].state = PlayerState::Dead;
+    f.s.time_left = 1200;
+    CHECK(respawn_state(f.s, f.r) == Respawn::NoTime);
+    f.press();
+    CHECK(f.s.players[1].state == PlayerState::Dead);
+    // no time limit: free
+    f.r.time_limit_ticks = 0;
+    f.s.time_left = 0;
+    f.press();
+    CHECK(f.s.players[1].state == PlayerState::Alive);
+    CHECK(f.s.time_left == 0);
+}
+
+TEST_CASE("co-op respawn: with lives per player it costs a team life") {
+    Fallen f(true);
+    f.s.team_lives = 1;
+    const int before = f.s.time_left;
+    f.press();
+    CHECK(f.s.players[1].state == PlayerState::Alive);
+    CHECK(f.s.lives_spent == 1);
+    CHECK(f.s.time_left == before - 2);
+    f.s.players[1].state = PlayerState::Dead;
+    CHECK(respawn_state(f.s, f.r) == Respawn::NoLives);
+    f.press();
+    CHECK(f.s.players[1].state == PlayerState::Dead);
+    f.s.lives_won = 1;  // a life found in the stage counts
+    f.press();
+    CHECK(f.s.players[1].state == PlayerState::Alive);
+    CHECK(f.s.lives_spent == 2);
+}
+
+TEST_CASE("co-op respawn: off, held through the death, or nobody standing: no way back") {
+    Fallen off(false);
+    off.r.coop_respawn = false;
+    CHECK(respawn_state(off.s, off.r) == Respawn::Off);
+    off.press();
+    CHECK(off.s.players[1].state == PlayerState::Dead);
+
+    Fallen held(false);
+    held.s.players[1].state = PlayerState::Dying;
+    held.s.players[1].die_timer = 30;
+    held.s.players[1].bomb_held = true;
+    Inputs in{};
+    in[1] = in::Bomb;
+    run(held.s, held.r, 100, in);
+    CHECK(held.s.players[1].state == PlayerState::Dead);
+
+    Fallen all(false);
+    all.s.players[0].state = PlayerState::Dead;
+    all.press();
+    CHECK(all.s.phase == Phase::Over);
+    CHECK(all.s.winner == -1);
+}
+
+TEST_CASE("co-op respawn: beside a teammate at the same machine when one stands") {
+    Fallen f(false, 0b111);
+    f.r.machine = {0, 1, 1, 0, 0, 0, 0, 0};
+    f.press();
+    CHECK(f.s.players[1].x == f.s.players[2].x);
+    CHECK(f.s.players[1].y == f.s.players[2].y);
+    CHECK((f.s.players[0].x != f.s.players[2].x || f.s.players[0].y != f.s.players[2].y));
+}
+
+TEST_CASE("co-op match: lives spent on respawning are gone, found ones first") {
+    MatchSettings ms;
+    ms.rules = coop_rules();
+    ms.rules.coop_lives_per_player = true;
+    ms.rules.coop_respawn = true;
+    ms.players = 0b11;
+    ms.team_lives = 5;
+    ms.seed = 9;
+    for (const bool cleared : {true, false}) {
+        MatchState m = match_start(ms);
+        CHECK(m.game.team_lives == 5);
+        for (int t = 0; t < kCountdownTicks; ++t) match_step(m, ms, Inputs{});
+        m.game.lives_won = 1;
+        m.game.lives_spent = 3;
+        for (Monster& mo : m.game.monsters) mo = Monster{};
+        m.game.exit_shown = true;
+        m.game.exit = {cell_of(m.game.players[0].x), cell_of(m.game.players[0].y)};
+        if (!cleared)
+            for (int i : {0, 1}) m.game.players[static_cast<std::size_t>(i)].state = PlayerState::Dead;
+        for (int t = 0; t < 1 + kRoundOverTicks; ++t) match_step(m, ms, Inputs{});
+        CHECK(m.lives == 5 + 1 - 3 - (cleared ? 0 : 2));  // two more bring the fallen team back
+    }
+}

@@ -13,7 +13,7 @@
 namespace md::net {
 
 inline constexpr std::uint16_t kDefaultPort = 7531;
-inline constexpr std::uint32_t kProtocolVersion = 8;  // 4: extra-life power-up in the rules; 5: game speed, bomb colours, automatic arena size; 6: co-op lives rule; 7: scrolling arenas (machines in the rules); 8: flame pass and revive
+inline constexpr std::uint32_t kProtocolVersion = 9;  // 4: extra-life power-up in the rules; 5: game speed, bomb colours, automatic arena size; 6: co-op lives rule; 7: scrolling arenas (machines in the rules); 8: flame pass and revive; 9: respawning
 inline constexpr std::uint8_t kNoOwner = 0xff;
 
 enum class Msg : std::uint8_t {

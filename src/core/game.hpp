@@ -168,6 +168,8 @@ struct GameState {
     int calm_ticks = 0;   // ticks with no monster left
     Loadout boost;        // the team's power-up levels (the per-slot bits are unused here)
     int lives_won = 0;    // team lives from extra-life power-ups this stage
+    int team_lives = 0;   // the team's lives when the stage began
+    int lives_spent = 0;  // on coming back during the stage
     bool hurry = false;   // time ran out: the extra monsters have come
     int score = 0;        // points earned this stage
     int world = 1;        // which world's monsters a time-up horde uses
@@ -191,7 +193,9 @@ GameState new_stage(const Rules& rules, std::uint64_t seed, std::uint8_t players
 // Monsters still to beat (alive or dying).
 int monsters_left(const GameState& s);
 
-// Co-op: the exit's brick should flash to show where it is.
+// Co-op: whether a fallen player could come back now (Rules::coop_respawn).
+enum class Respawn : std::uint8_t { Off, Ready, NoTime, NoLives };
+Respawn respawn_state(const GameState& s, const Rules& r);
 
 // Advances one tick. Pure function of (state, rules, inputs).
 void step(GameState& s, const Rules& rules, const Inputs& inputs);

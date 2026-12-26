@@ -74,6 +74,11 @@ struct Rules {
     // extra-life power-up adds one life. true: each fallen player costs a life
     // to come back next stage, and an extra life adds one per player.
     bool coop_lives_per_player = false;
+    // Co-op: a fallen player may come back beside a living teammate with the
+    // bomb button. It costs a team life with lives per player, else this much
+    // of the stage's time (nothing without a time limit).
+    bool coop_respawn = false;
+    int coop_respawn_ticks = 20 * kTicksPerSecond;
 
     // The machine each slot plays at (the host is 0). Players at one machine
     // share its screen: on an arena larger than the screen they start together

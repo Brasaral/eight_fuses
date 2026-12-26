@@ -113,6 +113,15 @@ work unchanged.
   returns for one team life, and with none left they are out. A team wiped out
   (with a life to spend) retries the same stage, without what it found there. Game over when nobody is left, victory
   after stage 8-4. Score adds up the monsters' points.
+- **Respawn** (`Rules::coop_respawn`, menu RESPAWN, `respawn_step`): a fresh
+  press of the bomb button brings a dead player back (`bring_back`, shared
+  with the revive power-up) beside a living teammate, one at the same machine
+  first because of the leash. It costs `coop_respawn_ticks` of
+  `GameState::time_left`, which must be more than that, or with
+  `coop_lives_per_player` a team life: `GameState::lives_spent`, settled with
+  `MatchState::lives` in `after_stage`, lives found in the stage first. With
+  nobody standing the stage is over, respawning or not. `respawn_state` says
+  whether it is possible; `--respawn SECONDS` sets it from the command line.
 - Monster names in code come from the sprites; the original's Czech names
   are in `kMonsterKinds`' comments. The user identified every sprite group on
   sheet 04 and its behaviour by playing the original (December 2026):

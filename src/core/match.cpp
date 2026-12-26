@@ -17,6 +17,7 @@ void start_round(MatchState& m, const MatchSettings& s) {
     if (coop(s)) {
         m.world = (m.stage - 1) / kStagesPerWorld + 1;
         m.game = new_stage(s.rules, seed, m.team, m.carry, m.world, stage_in_world(m.stage));
+        m.game.team_lives = m.lives;
         return;
     }
     m.world = s.world > 0 ? std::clamp(s.world, 1, s.world_count)
@@ -46,8 +47,10 @@ void after_stage(MatchState& m, const MatchSettings& s) {
     }
     const bool cleared = m.round_winner == 0;
     if (survivors != 0 || cleared) {
-        m.lives += m.game.lives_won;
+        m.lives += m.game.lives_won - m.game.lives_spent;
         m.carry = m.game.boost;
+    } else {  // lives found are lost, but they were the first to be spent
+        m.lives -= std::max(m.game.lives_spent - m.game.lives_won, 0);
     }
     m.carry.kicks = kicks;
     m.carry.shields = shields;

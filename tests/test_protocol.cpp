@@ -49,6 +49,8 @@ TEST_CASE("protocol: match settings round-trip") {
     s.team_lives = 7;
     s.rules.coop_extra_items = 3;
     s.rules.coop_lives_per_player = true;
+    s.rules.coop_respawn = true;
+    s.rules.coop_respawn_ticks = 1800;
     s.rules.machine = {0, 0, 1, 2, 2, 0xff, 0xff, 3};
     s.wins_needed = 5;
     s.world = 0;

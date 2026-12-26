@@ -26,6 +26,7 @@ const char* MenuModel::row_label(int row) const {
         case BombColor: return "BOMB COLOR";
         case Wins: return coop ? "TEAM LIVES" : "WINS TO WIN";
         case LivesRule: return "LIFE LOST";
+        case Respawn: return "RESPAWN";
         case World: return coop ? "START WORLD" : "WORLD";
         case ArenaSize: return "ARENA";
         case Time: return "TIME LIMIT";
@@ -50,6 +51,10 @@ std::string MenuModel::value_text(int r) const {
         case BombColor: return own_bomb_colors ? "OWN" : "BLACK";
         case Wins: return std::to_string(coop ? lives : wins);
         case LivesRule: return lives_per_player ? "EACH DEATH" : "ALL DOWN";
+        case Respawn:
+            if (respawn == 0) return "OFF";
+            if (lives_per_player) return "FOR 1 LIFE";
+            return "FOR " + std::to_string(kRespawnCosts[static_cast<std::size_t>(respawn)]) + " SEC";
         case World: {
             const int w = coop ? std::max(world, 1) : world;  // co-op starts at 1 rather than at random
             return w == 0 ? "RANDOM" : std::to_string(w) + " " + kWorldNames[w - 1];
@@ -99,6 +104,8 @@ void MenuModel::move(int d) {
 void MenuModel::confirm() {
     if (is_kind(row)) {
         enabled[static_cast<std::size_t>(row - Fire)] = !enabled[static_cast<std::size_t>(row - Fire)];
+    } else if (row == Respawn) {  // off, or on at the usual price
+        respawn = respawn ? 0 : kRespawnDefault;
     } else if (row == Mode || row == TimeUp || row == Pace || row == BombColor || row == LivesRule) {
         change(1);
     } else {
@@ -136,6 +143,12 @@ std::array<std::string, 3> MenuModel::help() const {
         case LivesRule:
             if (lives_per_player) return {"EACH FALLEN PLAYER COSTS A LIFE", "TO COME BACK NEXT STAGE."};
             return {"A LIFE IS LOST ONLY WHEN THE WHOLE", "TEAM FALLS. ONE SURVIVOR TAKES", "EVERYONE TO THE NEXT STAGE."};
+        case Respawn:
+            if (respawn == 0) return {"THE FALLEN WAIT FOR THE NEXT STAGE."};
+            if (lives_per_player) return {"THE FALLEN PRESS BOMB TO COME BACK", "BESIDE A TEAMMATE, FOR A TEAM LIFE."};
+            if (kTimes[static_cast<std::size_t>(time)] == 0)
+                return {"THE FALLEN PRESS BOMB TO COME BACK", "BESIDE A TEAMMATE. FREE, AS THERE", "IS NO TIME LIMIT."};
+            return {"THE FALLEN PRESS BOMB TO COME BACK", "BESIDE A TEAMMATE. IT TAKES THIS", "MUCH OFF THE STAGE'S TIME."};
         case TimeUp:
             if (coop) return friendly_fire ? std::array<std::string, 3>{"FLAMES HURT PLAYERS TOO."}
                                            : std::array<std::string, 3>{"FLAMES HURT ONLY MONSTERS."};
@@ -174,6 +187,13 @@ void MenuModel::change(int d) {
         case Pace: fast = !fast; break;
         case BombColor: own_bomb_colors = !own_bomb_colors; break;
         case LivesRule: lives_per_player = !lives_per_player; break;
+        case Respawn:
+            if (lives_per_player) {
+                respawn = respawn ? 0 : kRespawnDefault;
+            } else {
+                respawn = std::clamp(respawn + d, 0, static_cast<int>(kRespawnCosts.size()) - 1);
+            }
+            break;
         case Wins:
             if (coop) {
                 lives = std::clamp(lives + d, 0, 9);
@@ -231,6 +251,8 @@ MatchSettings MenuModel::to_settings(const Rules& base, std::uint64_t seed) cons
     s.rules.coop_extra_items = items;  // co-op: NONE..HIGH reads as 0..3 random power-ups per stage
     s.team_lives = lives;
     s.rules.coop_lives_per_player = lives_per_player;
+    s.rules.coop_respawn = respawn > 0;
+    s.rules.coop_respawn_ticks = kRespawnCosts[static_cast<std::size_t>(respawn)] * kTicksPerSecond;
     s.wins_needed = wins;
     s.world = world;
     s.players = static_cast<std::uint8_t>((1u << players) - 1u);
@@ -249,6 +271,7 @@ std::vector<std::uint8_t> MenuModel::lobby_blob() const {
     b.push_back(fast);
     b.push_back(own_bomb_colors);
     b.push_back(lives_per_player);
+    b.push_back(static_cast<std::uint8_t>(respawn));
     return b;
 }
 
@@ -267,6 +290,8 @@ void MenuModel::apply_lobby_blob(const std::vector<std::uint8_t>& b) {
     if (b.size() > 9 + enabled.size()) fast = b[9 + enabled.size()] != 0;
     if (b.size() > 10 + enabled.size()) own_bomb_colors = b[10 + enabled.size()] != 0;
     if (b.size() > 11 + enabled.size()) lives_per_player = b[11 + enabled.size()] != 0;
+    if (b.size() > 12 + enabled.size())
+        respawn = std::clamp<int>(b[12 + enabled.size()], 0, static_cast<int>(kRespawnCosts.size()) - 1);
 }
 
 void MenuModel::load(const std::filesystem::path& file) {
@@ -285,6 +310,7 @@ void MenuModel::load(const std::filesystem::path& file) {
         coop = j.value("coop", coop);
         lives = std::clamp(j.value("lives", lives), 0, 9);
         lives_per_player = j.value("lives_per_player", lives_per_player);
+        respawn = std::clamp(j.value("respawn", respawn), 0, static_cast<int>(kRespawnCosts.size()) - 1);
         friendly_fire = j.value("friendly_fire", friendly_fire);
         fast = j.value("fast", fast);
         own_bomb_colors = j.value("own_bomb_colors", own_bomb_colors);
@@ -303,7 +329,7 @@ void MenuModel::load(const std::filesystem::path& file) {
 void MenuModel::save(const std::filesystem::path& file) const {
     nlohmann::json j = {{"players", players}, {"wins", wins},   {"world", world},
                         {"arena_size", arena},     {"time", time},   {"items", items},     {"sudden_death", sudden_death},
-                        {"coop", coop},       {"lives", lives}, {"lives_per_player", lives_per_player}, {"friendly_fire", friendly_fire},
+                        {"coop", coop},       {"lives", lives}, {"lives_per_player", lives_per_player}, {"respawn", respawn}, {"friendly_fire", friendly_fire},
                         {"fast", fast},
                         {"own_bomb_colors", own_bomb_colors},
                         {"address", address},

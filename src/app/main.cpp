@@ -1,6 +1,6 @@
 // eightfuses — local and network battles.
 //
-// Usage: eightfuses [--game-files PATH] [--demo] [--coop] [--speed normal|fast] [--bomb-color black|own] [--players N] [--wins N] [--world N] [--stage N] [--time SECONDS]
+// Usage: eightfuses [--game-files PATH] [--demo] [--coop] [--speed normal|fast] [--bomb-color black|own] [--players N] [--wins N] [--world N] [--stage N] [--time SECONDS] [--respawn SECONDS]
 //                  [--host | --join ADDRESS[:PORT]] [--port N] [--delay TICKS]
 //                  [--autostart PLAYERS] [--exit-after TICK]
 //                  [--fullscreen] [--no-update] [--version]
@@ -49,6 +49,7 @@ struct Options {
     bool version = false;
     std::optional<std::string> expect_version;  // updater: exit 0 if this is that version
     bool no_update = false;
+    std::optional<int> respawn;  // co-op: seconds a respawn costs
     bool fullscreen = false;
 };
 
@@ -66,6 +67,7 @@ Options parse_args(int argc, char** argv) {
         else if (a == "--world") o.world = std::stoi(next());
         else if (a == "--stage") o.stage = std::stoi(next());
         else if (a == "--time") o.time = std::stoi(next());
+        else if (a == "--respawn") o.respawn = std::stoi(next());
         else if (a == "--demo") o.demo = true;
         else if (a == "--coop") o.coop = true;
         else if (a == "--speed") {
@@ -208,6 +210,12 @@ int main(int argc, char** argv) {
         if (opt.stage) app.start_stage = *opt.stage;
         app.demo = opt.demo;
         if (opt.coop) app.menu.coop = true;
+        if (opt.respawn) {  // the nearest price offered, 0 = off
+            const auto& costs = MenuModel::kRespawnCosts;
+            app.menu.respawn = static_cast<int>(std::min_element(costs.begin(), costs.end(), [&](int x, int y) {
+                                   return std::abs(x - *opt.respawn) < std::abs(y - *opt.respawn);
+                               }) - costs.begin());
+        }
         if (opt.fast) app.menu.fast = *opt.fast;
         if (opt.own_bombs) app.menu.own_bomb_colors = *opt.own_bombs;
         app.time_override_seconds = opt.time;
@@ -321,7 +329,7 @@ int main(int argc, char** argv) {
                             static_cast<int>(app.match.phase), app.match.game.tick,
                             static_cast<unsigned long long>(match_hash(app.match)));
             if (app.mode == App::Mode::Match) {
-                std::printf("arena %dx%d camera %.0f %.0f players", app.match.game.arena.w, app.match.game.arena.h,
+                std::printf("time %d arena %dx%d camera %.0f %.0f players", app.match.game.time_left, app.match.game.arena.w, app.match.game.arena.h,
                             static_cast<double>(app.cam_x), static_cast<double>(app.cam_y));
                 for (const Player& p : app.match.game.players)
                     if (p.state != PlayerState::Absent)

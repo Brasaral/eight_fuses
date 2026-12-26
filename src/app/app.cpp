@@ -396,7 +396,7 @@ void App::draw_hud() {
     if (coop) {
         std::snprintf(line, sizeof line, "STAGE %d-%d", match.world, stage_in_world(match.stage));
         text->draw(bar.x + 8, bar.y + 4, line, color::Yellow);
-        std::snprintf(line, sizeof line, "LIVES %d", match.lives + g.lives_won);
+        std::snprintf(line, sizeof line, "LIVES %d", match.lives + g.lives_won - g.lives_spent);
         text->draw(bar.x + 8, bar.y + 15, line, color::Dim);
         std::snprintf(line, sizeof line, "SCORE %d", match.score + g.score);
         text->draw(bar.x + bar.w - 8 - Text::width(line), bar.y + 4, line, color::Yellow);
@@ -461,6 +461,26 @@ void App::draw_hud() {
 
         if (dead) {
             text->draw(px + 4, py + 56, "DEAD", color::Red);
+            const std::vector<int> mine = local_slots();
+            const bool standing = std::any_of(g.players.begin(), g.players.end(),
+                                              [](const Player& q) { return q.state == PlayerState::Alive; });
+            if (g.phase == Phase::Playing && standing && std::find(mine.begin(), mine.end(), s) != mine.end()) {
+                switch (respawn_state(g, settings.rules)) {  // how this machine's fallen come back
+                    case Respawn::Off: break;
+                    case Respawn::NoTime: text->draw(px + 4, py + 67, "NO TIME", color::Dim); break;
+                    case Respawn::NoLives: text->draw(px + 4, py + 67, "NO LIVES", color::Dim); break;
+                    case Respawn::Ready:
+                        if ((SDL_GetTicks() / 400) % 3 == 2) break;
+                        text->draw(px + 4, py + 67, "PRESS BOMB", color::Green);
+                        if (settings.rules.coop_lives_per_player) {
+                            text->draw(px + 40, py + 56, "1 LIFE", color::Yellow);
+                        } else if (settings.rules.time_limit_ticks > 0) {
+                            std::snprintf(line, sizeof line, "-%dS", settings.rules.coop_respawn_ticks / kTicksPerSecond);
+                            text->draw(px + 40, py + 56, line, color::Yellow);
+                        }
+                        break;
+                }
+            }
             continue;
         }
         std::snprintf(line, sizeof line, "B%d F%d S%d", p.bombs, p.range, p.speed_steps);

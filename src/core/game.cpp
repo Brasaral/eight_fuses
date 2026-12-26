@@ -424,28 +424,61 @@ Curse random_curse(GameState& s, const Rules& r) {
     return list[s.rng.below(static_cast<std::uint32_t>(n))];
 }
 
-// Co-op: brings the fallen back where `at` stands, on the team's levels. False
-// if nobody is down (players out of lives are not in the stage at all).
-bool revive_fallen(GameState& s, const Rules& r, int at) {
+// Co-op: player i is back, where player `at` stands, on the team's levels.
+void bring_back(GameState& s, const Rules& r, int i, int at) {
     const Player& by = s.players[static_cast<std::size_t>(at)];
+    Player& p = s.players[static_cast<std::size_t>(i)];
+    p = Player{};
+    p.state = PlayerState::Alive;
+    p.x = by.x;
+    p.y = by.y;
+    p.bombs = std::min(r.start_bombs + s.boost.bombs, r.max_bombs);
+    p.range = std::min(r.start_range + s.boost.range, r.max_range);
+    p.speed_steps = std::min(s.boost.speed_steps, r.max_speed_steps);
+    p.bomb_held = true;  // a button already down does not drop a bomb
+    p.invuln = kReviveTicks;
+    for (Bomb& b : s.bombs)  // may walk off a bomb that is there
+        if (b.active && overlaps_cell(p, cell_of(b.x), cell_of(b.y))) b.pass_mask |= bit(i);
+}
+
+// Brings all the fallen back to player `at`. False if nobody is down (players
+// out of lives are not in the stage at all).
+bool revive_fallen(GameState& s, const Rules& r, int at) {
     bool any = false;
+    for (int i = 0; i < kMaxPlayers; ++i) {
+        const PlayerState st = s.players[static_cast<std::size_t>(i)].state;
+        if (st != PlayerState::Dying && st != PlayerState::Dead) continue;
+        any = true;
+        bring_back(s, r, i, at);
+    }
+    return any;
+}
+
+// The fallen come back with a fresh press of the bomb button, each paying.
+// They return beside a teammate at their own machine if one stands (they
+// share its screen, see within_leash), else beside any.
+void respawn_step(GameState& s, const Rules& r, const Inputs& inputs) {
     for (int i = 0; i < kMaxPlayers; ++i) {
         Player& p = s.players[static_cast<std::size_t>(i)];
         if (p.state != PlayerState::Dying && p.state != PlayerState::Dead) continue;
-        any = true;
-        p = Player{};
-        p.state = PlayerState::Alive;
-        p.x = by.x;
-        p.y = by.y;
-        p.bombs = std::min(r.start_bombs + s.boost.bombs, r.max_bombs);
-        p.range = std::min(r.start_range + s.boost.range, r.max_range);
-        p.speed_steps = std::min(s.boost.speed_steps, r.max_speed_steps);
-        p.bomb_held = true;  // a button already down does not drop a bomb
-        p.invuln = kReviveTicks;
-        for (Bomb& b : s.bombs)  // may walk off a bomb that is there
-            if (b.active && overlaps_cell(p, cell_of(b.x), cell_of(b.y))) b.pass_mask |= bit(i);
+        const bool held = inputs[static_cast<std::size_t>(i)] & in::Bomb;
+        const bool pressed = held && !p.bomb_held;
+        p.bomb_held = held;
+        if (!pressed || p.state != PlayerState::Dead || respawn_state(s, r) != Respawn::Ready) continue;
+        int at = -1;
+        for (int k = 0; k < kMaxPlayers; ++k) {
+            if (s.players[static_cast<std::size_t>(k)].state != PlayerState::Alive) continue;
+            const bool same = r.machine[static_cast<std::size_t>(k)] == r.machine[static_cast<std::size_t>(i)];
+            if (at < 0 || (same && r.machine[static_cast<std::size_t>(at)] != r.machine[static_cast<std::size_t>(i)])) at = k;
+        }
+        if (at < 0) continue;  // the whole team is down
+        if (r.coop_lives_per_player) {
+            ++s.lives_spent;
+        } else if (r.time_limit_ticks > 0) {
+            s.time_left -= r.coop_respawn_ticks;
+        }
+        bring_back(s, r, i, at);
     }
-    return any;
 }
 
 // Co-op: fire, bomb and speed raise the team's level and every living
@@ -1128,6 +1161,13 @@ int snake_part_colour(const Snake& sn, int k) {
     return from_tail < std::min(coloured, static_cast<int>(sn.parts)) ? 1 : 0;
 }
 
+Respawn respawn_state(const GameState& s, const Rules& r) {
+    if (r.mode != GameMode::Coop || !r.coop_respawn) return Respawn::Off;
+    if (r.coop_lives_per_player)
+        return s.team_lives + s.lives_won - s.lives_spent > 0 ? Respawn::Ready : Respawn::NoLives;
+    return r.time_limit_ticks <= 0 || s.time_left > r.coop_respawn_ticks ? Respawn::Ready : Respawn::NoTime;
+}
+
 void step(GameState& s, const Rules& r, const Inputs& inputs) {
     if (s.phase == Phase::Over) return;
     ++s.tick;
@@ -1189,6 +1229,8 @@ void step(GameState& s, const Rules& r, const Inputs& inputs) {
         if (m.state == MonsterState::Alive) move_monster(s, r, m);
     for (Snake& sn : s.snakes)
         if (sn.state == MonsterState::Alive) move_snake(s, r, sn);
+
+    if (r.mode == GameMode::Coop && r.coop_respawn) respawn_step(s, r, inputs);
 
     slide_bombs(s, r);
     explode_bombs(s, r);
@@ -1327,6 +1369,7 @@ std::uint64_t state_hash(const GameState& s) {
     mix(s.calm_ticks);
     mix(s.boost.bombs | s.boost.range << 8 | s.boost.speed_steps << 16);
     mix(s.lives_won);
+    mix(s.team_lives | static_cast<std::int64_t>(s.lives_spent) << 32);
     return h;
 }
 

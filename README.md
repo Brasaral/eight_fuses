@@ -116,14 +116,15 @@ button, and leaves with their leave button (see Controls); players are
 numbered in the order they joined. A pad unplugged mid-match gets its player
 back when it returns.
 
-The setup menu picks the game (BATTLE or CO-OP) and sets game speed
+The setup menu explains the selected setting below the list. It picks the game (BATTLE or CO-OP) and sets game speed
 (NORMAL is the original's pace, FAST a third quicker, monsters included), bomb
 colour (all BLACK as in the original, or each player's OWN colour), wins needed,
 world (or random), arena size (AUTO picks it from the players and, in co-op,
 each stage's monsters, scrolling only when a crowded stage needs it; AUTO
 NOSCROLL the same but never larger than the screen; AUTO LARGE twice the
 room; or a fixed size, above 25x17 scrolling), time limit and what happens at time up (sudden
-death or draw), power-up frequency and which power-ups are on. Every player
+death or draw), power-up frequency and which power-ups are in
+(the row of icons: left/right selects, the bomb button switches). Every player
 who joined can drive it; choices are remembered. START BATTLE / START CO-OP (or
 a gamepad's Start, from any row) begins the match, Back (player 1's B, or Esc)
 returns to the title screen.
@@ -167,6 +168,14 @@ The menu sets TEAM LIVES (0-9) and when one is LIFE LOST:
   someone.
 - **EACH DEATH**: each fallen player costs a life to come back next stage;
   without lives they sit out until the game ends.
+
+RESPAWN (off by default) lets a fallen player come back during the stage:
+once dead, press the bomb button to return beside a living teammate, on the
+team's bombs, fire and speed and safe for 3 seconds. With ALL DOWN it takes
+the chosen 10-60 seconds off the stage's time (free without a time limit);
+with EACH DEATH it costs a team life. It takes someone still standing: when
+the whole team is down, the stage is lost as usual. The player's panel shows
+the price, or NO TIME / NO LIVES.
 
 It also sets the start world and whether bombs hurt teammates (FRIENDLY FIRE). When the time runs out, extra
 monsters come. Works locally and over the network; `--coop` selects it from the
