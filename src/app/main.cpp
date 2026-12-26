@@ -225,6 +225,13 @@ int main(int argc, char** argv) {
         if (!SDL_CreateWindowAndRenderer("Eight Fuses", kScreenW * scale, kScreenH * scale, SDL_WINDOW_RESIZABLE,
                                          &app.window, &app.ren))
             throw std::runtime_error(std::string("SDL_CreateWindowAndRenderer: ") + SDL_GetError());
+        {
+            Picture icon = fuse_icon(64);
+            SDL_Surface* s = SDL_CreateSurfaceFrom(icon.w, icon.h, SDL_PIXELFORMAT_RGBA32, icon.px.data(),
+                                                   icon.w * static_cast<int>(sizeof(Rgba)));
+            SDL_SetWindowIcon(app.window, s);  // not every system shows one
+            SDL_DestroySurface(s);
+        }
         SDL_SetRenderLogicalPresentation(app.ren, kScreenW, kScreenH, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
         // Steam sets SteamDeck=1 on the Deck: full screen there (F11 toggles anywhere)
         const char* deck = SDL_getenv("SteamDeck");

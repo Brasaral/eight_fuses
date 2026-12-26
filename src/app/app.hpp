@@ -12,6 +12,7 @@
 #include "core/match.hpp"
 #include "input/local_input.hpp"
 #include "net/session.hpp"
+#include "render/fuse_art.hpp"
 #include "render/game_renderer.hpp"
 #include "render/text.hpp"
 #include "render/textures.hpp"
@@ -116,6 +117,8 @@ public:
 
     SDL_Window* window = nullptr;
     SDL_Renderer* ren = nullptr;
+    std::unique_ptr<FuseLogo> logo;  // made when the title is first shown
+    SDL_Texture* logo_texture = nullptr;
     SpriteMap map;
     Rules base_rules;
     std::unique_ptr<TextureCache> tex;
@@ -215,6 +218,7 @@ private:
     bool update_offered() const;  // the title screen shows the UPDATE row
     void draw_title();
     void draw_castle();  // the title picture as a full-screen background
+    void draw_logo();    // EIGHT FUSES in burning fuse cord
     void browse_tick();
     void draw_browse();
     void lobby_tick();

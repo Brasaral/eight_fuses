@@ -104,6 +104,11 @@ Without `--game-files` the game looks for a `game-files/` (or `dyna/`) folder in
 the current directory and next to the executable, or uses the
 `EIGHTFUSES_GAME_FILES` environment variable.
 
+To give a Steam shortcut (Steam Deck) the game's icon, choose
+`res/eightfuses.png` in the shortcut's properties. The icon and the title's
+burning letters are drawn by `src/render/fuse_art.cpp`; after changing the icon
+run the `make_icon` target (see `tools/make_icon.cpp`).
+
 The game opens on the title screen: local game, host a network game, or join
 one.
 

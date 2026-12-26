@@ -258,17 +258,27 @@ void App::draw_castle() {
     SDL_RenderTexture(ren, tex->texture(castle), &src, &dst);
 }
 
+void App::draw_logo() {
+    if (!logo) {
+        logo = std::make_unique<FuseLogo>();
+        logo_texture = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, FuseLogo::kWidth,
+                                         FuseLogo::kHeight);
+        SDL_SetTextureScaleMode(logo_texture, SDL_SCALEMODE_NEAREST);
+        SDL_SetTextureBlendMode(logo_texture, SDL_BLENDMODE_BLEND);
+    }
+    const Picture& p = logo->draw(static_cast<double>(SDL_GetTicks()) / 1000);
+    SDL_UpdateTexture(logo_texture, nullptr, p.px.data(), p.w * static_cast<int>(sizeof(Rgba)));
+    const SDL_FRect dst{(kScreenW - static_cast<float>(p.w)) / 2, 0, static_cast<float>(p.w), static_cast<float>(p.h)};
+    SDL_RenderTexture(ren, logo_texture, nullptr, &dst);
+}
+
 void App::draw_title() {
     draw_castle();
 
     const float cx = kScreenW / 2.0f;
-    auto shadowed = [&](float y, const char* s, SDL_Color c, int scale) {
-        for (int d = 1; d <= scale; ++d)
-            text->draw_centered(cx + static_cast<float>(d), y + static_cast<float>(d), s, {0, 0, 0, 255}, scale);
-        text->draw_centered(cx, y, s, c, scale);
-    };
-    shadowed(40, "EIGHT FUSES", color::Yellow, 4);
-    shadowed(82, "UP TO 8 BOMBERS", color::White, 1);
+    draw_logo();
+    text->draw_centered(cx + 1, 84, "UP TO 8 BOMBERS", {0, 0, 0, 255});
+    text->draw_centered(cx, 83, "UP TO 8 BOMBERS", color::White);
 
     // a row of bombers in all colours
     for (int s = 0; s < kMaxPlayers; ++s)

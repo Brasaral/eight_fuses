@@ -184,6 +184,7 @@ add_executable(eightfuses
   src/app/sound_test.cpp
   src/app/updater.cpp
   src/app/win_console.cpp
+  src/render/fuse_art.cpp
   src/render/text.cpp
   src/render/textures.cpp
   src/render/game_renderer.cpp
@@ -192,6 +193,8 @@ target_link_libraries(eightfuses PRIVATE eightfuses_core eightfuses_assets eight
                       ${EIGHTFUSES_SDL})
 if(WIN32)
   target_link_libraries(eightfuses PRIVATE winhttp)
+  enable_language(RC)
+  target_sources(eightfuses PRIVATE res/eightfuses.rc)  # the program's icon
 endif()
 if(EIGHTFUSES_UPDATE_REPO)
   target_compile_definitions(eightfuses PRIVATE EIGHTFUSES_UPDATE_REPO="${EIGHTFUSES_UPDATE_REPO}")
@@ -213,6 +216,10 @@ if(NOT EIGHTFUSES_STATIC AND WIN32 AND TARGET SDL3::SDL3-shared)
   add_custom_command(TARGET eightfuses POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3-shared> $<TARGET_FILE_DIR:eightfuses>)
 endif()
+
+# writes res/eightfuses.ico; only needed after changing the icon's drawing
+add_executable(make_icon EXCLUDE_FROM_ALL tools/make_icon.cpp src/render/fuse_art.cpp)
+target_include_directories(make_icon PRIVATE src)
 
 # ---- tests ----
 if(EIGHTFUSES_BUILD_TESTS)

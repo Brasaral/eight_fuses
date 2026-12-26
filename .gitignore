@@ -28,6 +28,8 @@ MUSIC
 *.CMF
 *.mod
 *.MOD
+# our own icon, drawn by src/render/fuse_art.cpp
+!res/eightfuses.png
 
 # Local tool settings
 .claude/
