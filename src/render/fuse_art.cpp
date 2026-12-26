@@ -16,9 +16,9 @@ constexpr Ramp kChar{{{16, 12, 16, 255}, {28, 20, 24, 255}, {42, 32, 34, 255}, {
 constexpr Ramp kEmber{{{150, 34, 10, 255}, {226, 76, 16, 255}, {255, 146, 36, 255}, {255, 222, 120, 255}}};
 
 // Seconds: the glow behind a spark, the black, and the return to rope.
-constexpr double kGlow = 0.22, kBlack = 0.42, kReturn = 0.50;
-constexpr double kSpeed = 62;      // pixels per second along the cord
-constexpr double kHopSpeed = 130;  // through the air, from one stroke to the next
+constexpr double kGlow = 0.45, kBlack = 0.90, kReturn = 1.20;
+constexpr double kSpeed = 22;      // pixels per second along the cord
+constexpr double kHopSpeed = 55;  // through the air, from one stroke to the next
 
 double distance(Vec a, Vec b) { return std::hypot(a.x - b.x, a.y - b.y); }
 
@@ -260,11 +260,11 @@ const Picture& FuseLogo::draw(double seconds) {
     }
 
     const double whole = period_ * kSparks;
-    const auto flicker = static_cast<std::uint32_t>(seconds * 20);
+    const auto flicker = static_cast<std::uint32_t>(seconds * 12);
     for (int s = 0; s < kSparks; ++s) {
         const double t = std::fmod(seconds + s * period_, whole);
         // Embers thrown off on the way, falling where the spark has been.
-        constexpr double kEvery = 0.035, kLife = 0.45;
+        constexpr double kEvery = 0.06, kLife = 0.6;
         const double first = std::floor(t / kEvery);
         for (int i = 0; i < static_cast<int>(kLife / kEvery); ++i) {
             const double thrown = (first - i) * kEvery, age = t - thrown;
