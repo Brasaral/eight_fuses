@@ -208,9 +208,10 @@ simulation code changes; the version number comes from `CMakeLists.txt`.
   ALL in the pause menu brings everyone back to the lobby.
 - **Join:** title screen > JOIN NETWORK GAME searches the local network and
   lists every game hosted there; pick one and press Enter. For a game over the
-  internet, or one the search does not find, use OR BY ADDRESS below the list:
-  type the host's address (`host` or `host:port`) and press Enter. With a
-  gamepad, A opens an on-screen keypad with a JOIN key.
+  internet, or one the search does not find, press down to DIRECT JOIN BY IP
+  ADDRESS: it opens a dialog for the host's address (`host` or `host:port`);
+  Enter or JOIN joins. On a Steam Deck the dialog brings up Steam's on-screen
+  keyboard; with a gamepad elsewhere, a small keypad.
 - How many players sit at each machine: whoever joined there (the one who
   chose the game, plus the others who pressed their bomb button).
 - A guest leaving mid-match leaves their bombers standing idle; the host

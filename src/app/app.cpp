@@ -171,8 +171,7 @@ void App::tick() {
 void App::key(SDL_Keycode k) {
     switch (k) {
         case SDLK_BACKSPACE:
-            if (mode == Mode::Browse && address_selected()) {
-                joining.address = joining.touched = true;
+            if (mode == Mode::Browse && joining.dialog) {
                 joining.fresh = false;
                 if (!menu.address.empty()) menu.address.pop_back();
             }
@@ -208,7 +207,10 @@ void App::back() {
                 joining.keypad = false;
                 break;
             }
-            SDL_StopTextInput(window);
+            if (joining.dialog) {
+                close_dialog();
+                break;
+            }
             browser.reset();
             status.clear();
             mode = Mode::Title;

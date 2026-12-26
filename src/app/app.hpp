@@ -86,16 +86,17 @@ struct TitleModel {
     int row = Local;
 };
 
-// JOIN NETWORK GAME: the games found on the LAN, and below them an address to
-// type (MenuModel::address).
+// JOIN NETWORK GAME: the games found on the LAN, below them DIRECT JOIN, which
+// opens a dialog for an address (MenuModel::address). Text input, and with it
+// the system's on-screen keyboard, is only on while that dialog is open.
 struct JoinModel {
-    int row = 0;           // the selected game
-    bool address = false;  // the address is selected instead (always, while no game is found)
-    bool touched = false;  // moved or typed: until then the first game found is selected by itself
-    bool fresh = true;     // the next character typed replaces the old address
-    bool letters = false;  // W A S D have been let go since the address was selected: letters type
-    bool keypad = false;   // the on-screen keypad is open (gamepads)
-    int key = 0;           // its selected key
+    int row = 0;          // the selected game
+    bool direct = false;  // DIRECT JOIN is selected instead
+    bool dialog = false;  // the address dialog is open
+    bool on_join = false;  // in the dialog: JOIN is selected rather than the address
+    bool fresh = true;    // the next character typed replaces the old address
+    bool keypad = false;  // our own keypad is open (a gamepad and no system keyboard)
+    int key = 0;          // its selected key
 };
 
 // On-screen keypad for the address: 3 rows of 5 keys.
@@ -202,7 +203,10 @@ private:
     void keypad_tick(Input act);
     void type_address(char c);
     void join_from_browser(const std::string& addr);
-    bool address_selected() const { return joining.address || !browser || browser->games().empty(); }
+    void open_typing();   // the system's on-screen keyboard, or our keypad for a gamepad
+    void close_dialog();
+    void dialog_tick(Input act);
+    void draw_dialog();
     void draw_keypad();
     void menu_tick();
     void draw_menu();

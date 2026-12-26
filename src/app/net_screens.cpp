@@ -223,12 +223,8 @@ void App::keypad_tick(Input act) {
 void App::draw_keypad() {
     const float cx = kScreenW / 2.0f;
     constexpr float kW = 56, kH = 22;
-    const float x0 = cx - 2.5f * kW, y0 = 200;
-    fill({0, 0, kScreenW, kScreenH}, {0, 0, 0, 120});
-    fill({x0 - 10, y0 - 34, 5 * kW + 20, 3 * kH + 44}, {10, 14, 34, 255});
-    std::string a = menu.address;
-    if ((SDL_GetTicks() / 400) % 2) a += "_";
-    text->draw_centered(cx, y0 - 24, a, color::Yellow);
+    const float x0 = cx - 2.5f * kW, y0 = 190;
+    fill({x0 - 10, y0 - 10, 5 * kW + 20, 3 * kH + 16}, {10, 14, 34, 255});
     for (int i = 0; i < static_cast<int>(kKeypad.size()); ++i) {
         const float x = x0 + static_cast<float>(i % 5) * kW, y = y0 + static_cast<float>(i / 5) * kH;
         const bool sel = i == joining.key;
@@ -240,18 +236,16 @@ void App::draw_keypad() {
 void App::type_address(char c) {
     if (joining.fresh) menu.address.clear();  // a new address, not more of the old one
     joining.fresh = false;
-    joining.address = joining.touched = joining.letters = true;
     if (menu.address.size() < kMaxAddress) menu.address.push_back(c);
 }
 
 void App::text_input(const char* utf8) {
-    if (mode != Mode::Browse || joining.keypad) return;
+    if (mode != Mode::Browse || !joining.dialog) return;
     for (const char* c = utf8; *c; ++c) {
         const char ch = *c;
-        const bool digit = ch >= '0' && ch <= '9';
-        const bool other = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '.' || ch == ':' || ch == '-';
-        // a digit starts an address from anywhere; letters may still be W A S D
-        if (digit || (other && joining.address && joining.letters)) type_address(ch);
+        if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '.' ||
+            ch == ':' || ch == '-')
+            type_address(ch);
     }
 }
 
@@ -325,7 +319,7 @@ void App::draw_title() {
         case TitleModel::Host:
             std::snprintf(line, sizeof line, "OTHERS FIND YOUR GAME ON THE LAN OR JOIN YOUR ADDRESS   PORT %u", port);
             break;
-        case TitleModel::Join: std::snprintf(line, sizeof line, "FINDS GAMES ON THE LAN, OR TYPE AN ADDRESS"); break;
+        case TitleModel::Join: std::snprintf(line, sizeof line, "FINDS GAMES ON THE LAN, OR JOINS AN IP ADDRESS"); break;
         case TitleModel::Music:
         case TitleModel::Effects: std::snprintf(line, sizeof line, "LEFT/RIGHT CHANGES THE VOLUME"); break;
         default: std::snprintf(line, sizeof line, "UP/DOWN SELECT   A / ENTER CHOOSES"); break;
@@ -344,32 +338,14 @@ void App::open_browser() {
 }
 
 void App::join_from_browser(const std::string& addr) {
+    if (!join_game(addr)) return;  // stay here; status says why
     SDL_StopTextInput(window);
     browser.reset();
-    if (join_game(addr)) return;
-    const std::string why = status;  // stay here and say why
-    open_browser();
-    status = why;
-    joining.address = joining.touched = true;
 }
 
 void App::browse_tick() {
     if (browser) browser->poll(static_cast<std::uint32_t>(SDL_GetTicks()));
-    const std::vector<net::LanGame> games = browser ? browser->games() : std::vector<net::LanGame>{};
-    const int n = static_cast<int>(games.size());
-    // Letters steer until the address is chosen; from then on they type it.
-    const Input act = nav(input->poll_menu(!joining.address));
-    if (!joining.address) joining.letters = false;
-    else if (!LocalInput::key_down(SDL_SCANCODE_W) && !LocalInput::key_down(SDL_SCANCODE_S)) joining.letters = true;
-    const bool pad = input->last_menu_source().kind == LocalInput::Source::Kind::Gamepad;
-    // (a gamepad has the keypad; text input could pop up a system keyboard)
-    if (pad == SDL_TextInputActive(window)) {
-        if (pad) {
-            SDL_StopTextInput(window);
-        } else {
-            SDL_StartTextInput(window);
-        }
-    }
+    const Input act = nav(input->poll_menu(!joining.dialog));  // in the dialog letters type
     if (act & btn::Back) {
         back();
         return;
@@ -378,29 +354,80 @@ void App::browse_tick() {
         keypad_tick(act);
         return;
     }
-    joining.row = std::clamp(joining.row, 0, std::max(n - 1, 0));
-    if (act & (in::Up | in::Down)) {  // the games, then the address
-        const int at = wrap((address_selected() ? n : joining.row) + ((act & in::Up) ? -1 : 1), n + 1);
-        const bool was = joining.address;
-        joining.touched = true;
-        joining.address = at == n;
-        if (!joining.address) joining.row = at;
-        if (joining.address && !was) joining.fresh = true;
-    }
-    if (!(act & in::Bomb)) return;
-    if (address_selected()) {
-        if (pad) {
-            joining.address = joining.touched = joining.keypad = true;
-            joining.key = 0;
-        } else {
-            join_from_browser(menu.address);
-        }
+    if (joining.dialog) {
+        dialog_tick(act);
         return;
     }
+    const std::vector<net::LanGame> games = browser ? browser->games() : std::vector<net::LanGame>{};
+    const int n = static_cast<int>(games.size());
+    joining.row = std::clamp(joining.row, 0, std::max(n - 1, 0));
+    // the games, then DIRECT JOIN, which is never selected by itself
+    if (act & (in::Up | in::Down)) {
+        const int at = n == 0 ? 0 : wrap((joining.direct ? n : joining.row) + ((act & in::Up) ? -1 : 1), n + 1);
+        joining.direct = at == n;
+        if (!joining.direct) joining.row = at;
+    }
+    if (!(act & in::Bomb)) return;
+    if (joining.direct) {
+        joining.dialog = joining.fresh = true;
+        joining.on_join = false;
+        status.clear();
+        open_typing();
+        return;
+    }
+    if (n == 0) return;
     const net::LanGame& g = games[static_cast<std::size_t>(joining.row)];
     if (!g.compatible) return;
     join_from_browser(g.address + (g.info.game_port == net::kDefaultPort ? std::string()
                                                                          : ":" + std::to_string(g.info.game_port)));
+}
+
+// Text input on: SDL brings up the system's keyboard where there is one to
+// bring up (always on a Steam Deck, else with no keyboard attached). Where it
+// does not, a gamepad gets our own keypad.
+void App::open_typing() {
+    SDL_StopTextInput(window);  // off and on again: reopens a keyboard the player closed
+    SDL_StartTextInput(window);
+    const char* deck = SDL_getenv("SteamDeck");
+    const bool system = SDL_HasScreenKeyboardSupport() && ((deck && std::string(deck) == "1") || !SDL_HasKeyboard());
+    joining.keypad = !system && input->last_menu_source().kind == LocalInput::Source::Kind::Gamepad;
+    joining.key = 0;
+}
+
+void App::close_dialog() {
+    SDL_StopTextInput(window);
+    joining.dialog = joining.keypad = false;
+    status.clear();
+}
+
+void App::dialog_tick(Input act) {
+    if (act & (in::Up | in::Down)) joining.on_join = !joining.on_join;
+    if (!(act & (in::Bomb | btn::Start))) return;
+    // Enter (the on-screen keyboard's too) and Start join from either row
+    const bool pad = input->last_menu_source().kind == LocalInput::Source::Kind::Gamepad;
+    if (pad && !joining.on_join && !(act & btn::Start)) {
+        open_typing();
+    } else {
+        join_from_browser(menu.address);
+    }
+}
+
+void App::draw_dialog() {
+    const float cx = kScreenW / 2.0f;
+    fill({0, 0, kScreenW, kScreenH}, {0, 0, 0, 130});
+    // near the top: an on-screen keyboard covers the lower half
+    constexpr float kX = 130, kY = 52, kW = 380;
+    fill({kX, kY, kW, 104}, {34, 44, 84, 255});
+    text->draw_centered(cx, kY + 10, "DIRECT JOIN BY IP ADDRESS", color::Yellow);
+    const bool on_address = !joining.on_join;
+    fill({kX + 20, kY + 30, kW - 40, 20}, on_address ? SDL_Color{60, 80, 140, 255} : SDL_Color{24, 26, 48, 255});
+    std::string a = menu.address;
+    if (on_address && (SDL_GetTicks() / 400) % 2) a += "_";
+    text->draw(kX + 30, kY + 36, a, on_address ? color::Yellow : color::White);
+    if (joining.on_join) fill({cx - 60, kY + 58, 120, 18}, {60, 80, 140, 255});
+    text->draw_centered(cx, kY + 63, "JOIN", joining.on_join ? color::Yellow : color::White);
+    if (!status.empty()) text->draw_centered(cx, kY + 86, status, color::Red);
+    if (joining.keypad) draw_keypad();
 }
 
 void App::draw_browse() {
@@ -414,7 +441,6 @@ void App::draw_browse() {
     constexpr int kShown = 8;
     fill({kX, kTop, kW, kRowH * kShown + 12}, {16, 22, 48, 210});
     const auto& games = browser ? browser->games() : std::vector<net::LanGame>{};
-    const bool on_address = address_selected();
     if (games.empty() && browser) {
         std::string dots(static_cast<std::size_t>(SDL_GetTicks() / 400 % 4), '.');
         text->draw_centered(cx, kTop + 90, "SEARCHING THE LOCAL NETWORK" + dots, color::White);
@@ -426,7 +452,7 @@ void App::draw_browse() {
         const int r = first + i;
         const net::LanGame& g = games[static_cast<std::size_t>(r)];
         const float y = kTop + 8 + static_cast<float>(i) * kRowH;
-        const bool sel = r == joining.row && !on_address;
+        const bool sel = r == joining.row && !joining.direct;
         if (sel) fill({kX + 4, y - 3, kW - 8, kRowH - 4}, {60, 80, 140, 255});
         const SDL_Color c = !g.compatible ? color::Dim : sel ? color::Yellow : color::White;
         text->draw(kX + 14, y, g.info.name, c);
@@ -443,25 +469,23 @@ void App::draw_browse() {
                    g.info.in_match ? color::Dim : color::Green);
     }
 
-    constexpr float kAddrY = kTop + kRowH * kShown + 18;
-    fill({kX, kAddrY, kW, 26}, {16, 22, 48, 210});
-    if (on_address) fill({kX + 4, kAddrY + 4, kW - 8, 18}, {60, 80, 140, 255});
-    text->draw(kX + 14, kAddrY + 9, "OR BY ADDRESS", on_address ? color::Yellow : color::White);
-    std::string a = menu.address;
-    if (on_address && (SDL_GetTicks() / 400) % 2) a += "_";
-    text->draw(kX + 134, kAddrY + 9, a, on_address ? color::Yellow : color::Dim);
+    constexpr float kDirectY = kTop + kRowH * kShown + 18;
+    fill({kX, kDirectY, kW, 26}, {16, 22, 48, 210});
+    if (joining.direct) fill({kX + 4, kDirectY + 4, kW - 8, 18}, {60, 80, 140, 255});
+    text->draw_centered(cx, kDirectY + 9, "DIRECT JOIN BY IP ADDRESS", joining.direct ? color::Yellow : color::White);
 
-    if (!status.empty()) {
+    if (!status.empty() && !joining.dialog) {
         fill({0, 312, kScreenW, 14}, {0, 0, 0, 160});
         text->draw_centered(cx, 316, status, color::Red);
     }
-    if (joining.keypad) draw_keypad();
+    if (joining.dialog) draw_dialog();
     fill({0, 338, kScreenW, 14}, {0, 0, 0, 160});
     const bool pad = input->last_menu_source().kind == LocalInput::Source::Kind::Gamepad;
-    const char* hint = joining.keypad ? "A TYPES   B CLOSES THE KEYPAD"
-                       : !on_address  ? "UP/DOWN SELECT   A / ENTER JOINS   B / ESC BACK"
-                       : pad          ? "A OPENS THE KEYPAD   B BACK"
-                                      : "TYPE THE HOST'S ADDRESS   ENTER JOINS   ESC BACK";
+    const char* hint = joining.keypad   ? "A TYPES   B CLOSES THE KEYPAD"
+                       : joining.dialog ? (pad ? "A TYPES OR JOINS   B BACK" : "TYPE THE HOST'S ADDRESS   ENTER JOINS   ESC BACK")
+                       : joining.direct ? "A / ENTER TYPES AN ADDRESS   B / ESC BACK"
+                       : games.empty()  ? "DOWN FOR DIRECT JOIN   B / ESC BACK"
+                                        : "UP/DOWN SELECT   A / ENTER JOINS   B / ESC BACK";
     text->draw_centered(cx, 342, hint, color::White);
 }
 
