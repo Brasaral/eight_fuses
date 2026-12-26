@@ -18,7 +18,7 @@ constexpr Ramp kEmber{{{150, 34, 10, 255}, {226, 76, 16, 255}, {255, 146, 36, 25
 // Seconds: the glow behind a spark, the black, and the return to rope.
 constexpr double kGlow = 0.45, kBlack = 0.90, kReturn = 1.20;
 constexpr double kSpeed = 22;      // pixels per second along the cord
-constexpr double kHopSpeed = 55;  // through the air, from one stroke to the next
+constexpr double kHopSpeed = 55;  // unseen, from one stroke to the next
 
 double distance(Vec a, Vec b) { return std::hypot(a.x - b.x, a.y - b.y); }
 
@@ -233,15 +233,14 @@ FuseLogo::FuseLogo() : picture_(kWidth, kHeight) {
     period_ = clock / kSparks;
 }
 
-Vec FuseLogo::position(double time) const {
+std::optional<Vec> FuseLogo::position(double time) const {
     const auto next = std::lower_bound(way_.begin(), way_.end(), time, [](const Point& p, double t) { return p.time < t; });
     if (next == way_.begin()) return way_.front().pos;
     if (next == way_.end()) return way_.back().pos;
     const Point &a = *(next - 1), &b = *next;
-    const double k = (time - a.time) / std::max(b.time - a.time, 1e-9), far = distance(a.pos, b.pos);
-    // between strokes a spark hops, in a small arc
-    const double lift = far > 3 ? std::min(far * 0.25, 8.0) * 4 * k * (1 - k) : 0;
-    return {a.pos.x + (b.pos.x - a.pos.x) * k, a.pos.y + (b.pos.y - a.pos.y) * k - lift};
+    if (distance(a.pos, b.pos) > 1) return std::nullopt;  // points of one stroke are half a pixel apart
+    const double k = (time - a.time) / std::max(b.time - a.time, 1e-9);
+    return Vec{a.pos.x + (b.pos.x - a.pos.x) * k, a.pos.y + (b.pos.y - a.pos.y) * k};
 }
 
 const Picture& FuseLogo::draw(double seconds) {
@@ -272,13 +271,15 @@ const Picture& FuseLogo::draw(double seconds) {
             Noise noise(static_cast<std::uint32_t>(first - i) * 8 + static_cast<std::uint32_t>(s));
             const double angle = noise.range(-3.0, -0.14), speed = noise.range(18, 48), life = kLife * noise.range(0.4, 1);
             if (age > life) continue;
-            const Vec from = position(thrown);
-            paint(picture_, {from.x + std::cos(angle) * speed * age, from.y + std::sin(angle) * speed * age + 60 * age * age},
+            const std::optional<Vec> from = position(thrown);
+            if (!from) continue;
+            paint(picture_, {from->x + std::cos(angle) * speed * age, from->y + std::sin(angle) * speed * age + 60 * age * age},
                   age < life * 0.35 ? Rgba{255, 236, 140, 255} : age < life * 0.7 ? Rgba{255, 170, 50, 255} : Rgba{240, 90, 24, 255});
         }
         // lit at the first letter, burnt out after the last
         const double strength = std::clamp(std::min(t, whole - t) / 0.2, 0.15, 1.0);
-        draw_spark(picture_, position(t), 7 * strength, flicker * 8 + static_cast<std::uint32_t>(s));
+        if (const std::optional<Vec> at = position(t))
+            draw_spark(picture_, *at, 7 * strength, flicker * 8 + static_cast<std::uint32_t>(s));
     }
     return picture_;
 }

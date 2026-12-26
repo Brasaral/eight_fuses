@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // The game's own artwork, drawn in code: EIGHT FUSES written in fuse cord with
@@ -42,7 +43,7 @@ private:
         std::int8_t tone;  // 0-3 dark to light, -1 the outline
         double time;       // when a spark lit at 0 passes
     };
-    Vec position(double time) const;
+    std::optional<Vec> position(double time) const;  // nothing while between two strokes
 
     std::vector<Point> way_;
     std::vector<LetterPixel> letters_;
