@@ -268,7 +268,7 @@ void App::draw_logo() {
     }
     const Picture& p = logo->draw(static_cast<double>(SDL_GetTicks()) / 1000);
     SDL_UpdateTexture(logo_texture, nullptr, p.px.data(), p.w * static_cast<int>(sizeof(Rgba)));
-    const SDL_FRect dst{(kScreenW - static_cast<float>(p.w)) / 2, 0, static_cast<float>(p.w), static_cast<float>(p.h)};
+    const SDL_FRect dst{(kScreenW - static_cast<float>(p.w)) / 2, 8, static_cast<float>(p.w), static_cast<float>(p.h)};
     SDL_RenderTexture(ren, logo_texture, nullptr, &dst);
 }
 
@@ -277,8 +277,6 @@ void App::draw_title() {
 
     const float cx = kScreenW / 2.0f;
     draw_logo();
-    text->draw_centered(cx + 1, 84, "UP TO 8 BOMBERS", {0, 0, 0, 255});
-    text->draw_centered(cx, 83, "UP TO 8 BOMBERS", color::White);
 
     // a row of bombers in all colours
     for (int s = 0; s < kMaxPlayers; ++s)
