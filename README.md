@@ -105,8 +105,7 @@ the current directory and next to the executable, or uses the
 `EIGHTFUSES_GAME_FILES` environment variable.
 
 The game opens on the title screen: local game, host a network game, or join
-one (type the host's address, `host` or `host:port`, or with a gamepad press A
-on ADDRESS for an on-screen keypad).
+one.
 
 Menus are driven by W A S D (Space confirms), the arrows (Enter or Right Ctrl
 confirms) or any gamepad (A confirms). Whichever of them picks the game on the
@@ -184,8 +183,8 @@ command line.
 ### Sound
 
 The original sound effects and AdLib music play through an emulated OPL2 chip.
-Music and effect volumes are on the title screen, next to SOUND TEST, which
-plays every effect and song and shows what each is used for. Which sound plays
+Music and effect volumes are on the title screen. `--sound-test` opens a screen
+that plays every effect and song and shows what each is used for. Which sound plays
 when is set in `data/sounds.json`; most of it is identified against the original,
 the round win and draw jingles are still guesses. Placing a bomb is silent, as in
 the original.
@@ -207,10 +206,11 @@ simulation code changes; the version number comes from `CMakeLists.txt`.
 - **Host:** title screen > HOST NETWORK GAME. The setup menu doubles as the
   lobby and shows who has joined. START BATTLE (or START CO-OP) begins for everyone; END MATCH FOR
   ALL in the pause menu brings everyone back to the lobby.
-- **Join on a LAN:** title screen > FIND LAN GAMES lists every game hosted on
-  the local network; pick one and press Enter.
-- **Join by address** (internet, or when the search finds nothing): title
-  screen > ADDRESS, type the host's address, JOIN BY ADDRESS.
+- **Join:** title screen > JOIN NETWORK GAME searches the local network and
+  lists every game hosted there; pick one and press Enter. For a game over the
+  internet, or one the search does not find, use OR BY ADDRESS below the list:
+  type the host's address (`host` or `host:port`) and press Enter. With a
+  gamepad, A opens an on-screen keypad with a JOIN key.
 - How many players sit at each machine: whoever joined there (the one who
   chose the game, plus the others who pressed their bomb button).
 - A guest leaving mid-match leaves their bombers standing idle; the host
@@ -218,8 +218,8 @@ simulation code changes; the version number comes from `CMakeLists.txt`.
 
 Options: `--game-files PATH`, `--fullscreen`, `--no-update`, `--version`, `--players N`, `--speed normal|fast`, `--bomb-color black|own`, `--wins N`, `--world N` (0 = random), `--stage N` (co-op stage in the world, local only; 4 = boss), `--time SECONDS`,
 `--demo` (random bots, skips the menu), `--host`, `--join ADDRESS[:PORT]`,
-`--port N`, `--delay TICKS` (input delay, default 2), `--browse` (open the LAN
-game list). `--players N` also seats N devices (gamepads first, then keyboard
+`--port N`, `--delay TICKS` (input delay, default 2), `--browse` (open the
+join screen), `--sound-test`. `--players N` also seats N devices (gamepads first, then keyboard
 layouts). For screenshot runs, `--press "TICK:KEY:TICKS,..."` holds keys (SDL
 key names) at the given ticks.
 

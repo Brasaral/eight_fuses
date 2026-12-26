@@ -82,15 +82,25 @@ struct DemoBots {
 // First screen: local or network play.
 struct TitleModel {
     // Update is shown only while a newer version is offered.
-    enum Row { Update, Local, Host, Find, Join, Address, Music, Effects, SoundTest, Quit, RowCount };
+    enum Row { Update, Local, Host, Join, Music, Effects, Quit, RowCount };
     int row = Local;
-    bool keypad = false;  // the on-screen address keypad is open (gamepads)
-    int key = 0;          // its selected key
+};
+
+// JOIN NETWORK GAME: the games found on the LAN, and below them an address to
+// type (MenuModel::address).
+struct JoinModel {
+    int row = 0;           // the selected game
+    bool address = false;  // the address is selected instead (always, while no game is found)
+    bool touched = false;  // moved or typed: until then the first game found is selected by itself
+    bool fresh = true;     // the next character typed replaces the old address
+    bool letters = false;  // W A S D have been let go since the address was selected: letters type
+    bool keypad = false;   // the on-screen keypad is open (gamepads)
+    int key = 0;           // its selected key
 };
 
 // On-screen keypad for the address: 3 rows of 5 keys.
 inline constexpr std::array<const char*, 15> kKeypad{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
-                                                     ".", ":", "DEL", "CLEAR", "OK"};
+                                                     ".", ":", "DEL", "CLEAR", "JOIN"};
 
 class App {
 public:
@@ -99,8 +109,8 @@ public:
         Menu,   // battle setup: local, or hosting (then it is also the lobby)
         Lobby,  // client: waiting for the host
         Match,
-        SoundTest,
-        Browse,  // games found on the local network
+        SoundTest,  // --sound-test only
+        Browse,  // joining: games found on the local network, or an address
     };
 
     SDL_Window* window = nullptr;
@@ -150,13 +160,13 @@ public:
     std::optional<int> autostart;            // host: start once this many players are in (testing)
     std::optional<std::uint32_t> exit_after;  // print the confirmed hash at this tick, then quit (testing)
     MenuModel host_menu;                     // client: the host's settings, for display
-    std::unique_ptr<net::LanBrowser> browser;  // while the LAN game list is open
-    int browse_row = 0;
+    std::unique_ptr<net::LanBrowser> browser;  // while the join screen is open (null: cannot search)
+    JoinModel joining;
 
     void start_match(std::uint64_t seed);
     bool host_game();                        // false: see status
     bool join_game(const std::string& addr);  // "host" or "host:port"
-    void open_browser();                     // the LAN game list
+    void open_browser();                     // the join screen
     void seat_first();                       // the device that chose on the title screen is player 1
     void tick();                             // one 60 Hz step of whatever is on screen
     void draw();
@@ -190,6 +200,9 @@ private:
     void pause_tick(Input act);
     void draw_pause();
     void keypad_tick(Input act);
+    void type_address(char c);
+    void join_from_browser(const std::string& addr);
+    bool address_selected() const { return joining.address || !browser || browser->games().empty(); }
     void draw_keypad();
     void menu_tick();
     void draw_menu();

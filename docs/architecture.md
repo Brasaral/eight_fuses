@@ -283,8 +283,8 @@ Read from the player's own copy, like the graphics:
 from comparing consecutive displayed match states (new bomb, bomb gone, player
 starts dying, stat went up), so the simulation stays free of audio; a rollback
 can occasionally repeat or drop a sound, never change the game. The title
-screen has music/effect volumes and a sound test that lists every effect and
-song with what it is used for.
+screen has music/effect volumes; `--sound-test` opens a sound test that lists
+every effect and song with what it is used for.
 
 ## Screen and arena
 

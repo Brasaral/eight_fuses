@@ -171,8 +171,11 @@ void App::tick() {
 void App::key(SDL_Keycode k) {
     switch (k) {
         case SDLK_BACKSPACE:
-            if (mode == Mode::Title && title.row == TitleModel::Address && !menu.address.empty())
-                menu.address.pop_back();
+            if (mode == Mode::Browse && address_selected()) {
+                joining.address = joining.touched = true;
+                joining.fresh = false;
+                if (!menu.address.empty()) menu.address.pop_back();
+            }
             break;
         case SDLK_F11: {
             const bool full = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -188,9 +191,7 @@ void App::back() {
     menu_prev = 0xff;
     switch (mode) {
         case Mode::Title:
-            if (title.keypad) {
-                title.keypad = false;
-            } else if (title.row != TitleModel::Quit) {
+            if (title.row != TitleModel::Quit) {
                 title.row = TitleModel::Quit;  // once more quits
             } else {
                 menu.save(menu_file);
@@ -203,7 +204,13 @@ void App::back() {
             break;
         case Mode::Lobby: back_to_title({}); break;
         case Mode::Browse:
+            if (joining.keypad) {
+                joining.keypad = false;
+                break;
+            }
+            SDL_StopTextInput(window);
             browser.reset();
+            status.clear();
             mode = Mode::Title;
             break;
         case Mode::SoundTest:
